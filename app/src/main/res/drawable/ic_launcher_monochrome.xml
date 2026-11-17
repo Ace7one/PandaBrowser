@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <group
+        android:pivotX="54"
+        android:pivotY="55"
+        android:scaleX="0.74"
+        android:scaleY="0.74"
+        android:translateY="4">
+
+        <!-- Left Outer Ear with Inner Ear Cutout -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M36,16 A10.5,10.5 0 1,1 35.99,16 Z M36,21.8 A5.2,5.2 0 1,1 35.99,21.8 Z" />
+
+        <!-- Right Outer Ear with Inner Ear Cutout -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M72,16 A10.5,10.5 0 1,1 71.99,16 Z M72,21.8 A5.2,5.2 0 1,1 71.99,21.8 Z" />
+
+        <!-- Panda Head Contour -->
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="3.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:fillColor="#00000000"
+            android:pathData="M54,30 A25,25 0 1,1 53.99,30 Z" />
+
+        <!-- Left Eye Patch with Pupil Cutout -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M42,45 C46,44 49,47 48,52 C47,57 43,59 39,58 C36,57 35,52 37,48 Z M44,46.8 A2.2,2.2 0 1,1 43.99,46.8 Z" />
+
+        <!-- Right Eye Patch with Pupil Cutout -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M66,45 C62,44 59,47 60,52 C61,57 65,59 69,58 C72,57 73,52 71,48 Z M64,46.8 A2.2,2.2 0 1,1 63.99,46.8 Z" />
+
+        <!-- Cute Nose -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M51,60 Q54,58.8 57,60 Q58,63.5 54,64.2 Q50,63.5 51,60 Z" />
+
+        <!-- Smile -->
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="2.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:fillColor="#00000000"
+            android:pathData="M54,64.2 L54,66.2 M49.5,66.2 Q54,69.5 58.5,66.2" />
+    </group>
+</vector>

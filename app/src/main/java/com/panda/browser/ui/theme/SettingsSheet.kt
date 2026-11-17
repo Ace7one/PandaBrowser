@@ -1,0 +1,2223 @@
+package com.panda.browser.ui.theme
+
+import android.app.role.RoleManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Tab
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.panda.browser.R
+import com.panda.browser.data.BrowserLanguage
+import com.panda.browser.data.BrowserSettings
+import com.panda.browser.data.CookiePolicy
+import com.panda.browser.data.TrackingPreventionLevel
+import com.panda.browser.engine.NetworkFilter
+import com.panda.browser.util.HapticsManager
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsSheet(
+    visible: Boolean,
+    settings: BrowserSettings,
+    activeTabBlockedCount: Int,
+    onDismiss: () -> Unit,
+    onNewPrivateTab: () -> Unit,
+    onHistory: () -> Unit,
+    onDownloads: () -> Unit,
+    onBookmarks: () -> Unit,
+    onFindOnPage: () -> Unit,
+    onToggleDesktopSite: () -> Unit,
+    onCustomizeMenu: () -> Unit,
+    onZoom: () -> Unit = {},
+    onTranslate: () -> Unit = {},
+    onReadingMode: () -> Unit = {},
+    onShare: () -> Unit = {},
+    onClearBrowsingData: ((clearHistory: Boolean, clearCookies: Boolean, clearCache: Boolean, clearStorage: Boolean, clearDownloads: Boolean) -> Unit)? = null
+) {
+    if (!visible) return
+
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    // Sub-sheet state visibility
+    var isQuickToolsOpen by remember { mutableStateOf(false) }
+    var isTabSettingsOpen by remember { mutableStateOf(false) }
+    var isDisplayThemeOpen by remember { mutableStateOf(false) }
+    var isSiteSettingsOpen by remember { mutableStateOf(false) }
+    var isDownloadSettingsOpen by remember { mutableStateOf(false) }
+    var isAboutOpen by remember { mutableStateOf(false) }
+
+    // Dialog states
+    var showEngineSelectionDialog by remember { mutableStateOf(false) }
+    var showHomeDestinationDialog by remember { mutableStateOf(false) }
+    var showAddEngineDialog by remember { mutableStateOf(false) }
+    var showShieldTooltip by remember { mutableStateOf(false) }
+    var showBlockedTrackersDialog by remember { mutableStateOf(false) }
+    var showClearDataDialog by remember { mutableStateOf(false) }
+    var clearAllDataMode by remember { mutableStateOf(true) }
+    var clearHistoryChecked by remember { mutableStateOf(true) }
+    var clearCookiesChecked by remember { mutableStateOf(true) }
+    var clearCacheChecked by remember { mutableStateOf(true) }
+    var clearStorageChecked by remember { mutableStateOf(true) }
+    var clearDownloadsChecked by remember { mutableStateOf(true) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    var downloadingLanguageCode by remember { mutableStateOf<String?>(null) }
+
+    // Search Engine Editing states
+    var editingEngine by remember { mutableStateOf<com.panda.browser.data.SearchEngine?>(null) }
+    var showEditEngineDialog by remember { mutableStateOf(false) }
+    var editEngineName by remember { mutableStateOf("") }
+    var editEngineUrl by remember { mutableStateOf("") }
+
+    // Dialog state for "i" info popup descriptions
+    var infoDialogTitle by remember { mutableStateOf<String?>(null) }
+    var infoDialogMessage by remember { mutableStateOf<String?>(null) }
+
+    val scrollState = rememberScrollState()
+
+    var wasAtTop by remember { mutableStateOf(true) }
+    var wasAtBottom by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(scrollState) {
+        androidx.compose.runtime.snapshotFlow {
+            Triple(scrollState.value, scrollState.maxValue, scrollState.isScrollInProgress)
+        }.collect { (value, maxValue, isScrollInProgress) ->
+            if (maxValue > 0) {
+                val isAtTop = value == 0
+                val isAtBottom = value >= maxValue
+
+                if (isAtTop && !wasAtTop && isScrollInProgress) {
+                    HapticsManager.performBoundary(context, settings.hapticIntensity)
+                } else if (isAtBottom && !wasAtBottom && isScrollInProgress) {
+                    HapticsManager.performBoundary(context, settings.hapticIntensity)
+                }
+                wasAtTop = isAtTop
+                wasAtBottom = isAtBottom
+            }
+        }
+    }
+
+    fun triggerTapHaptic() {
+        HapticsManager.performTap(context, settings.hapticIntensity)
+    }
+
+    // Check if PandaBrowser is currently default browser
+    val roleManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+    } else null
+
+    // Launcher for system RoleManager dialog
+    val defaultBrowserLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        // System default browser choice completed
+    }
+
+    val isDefaultBrowser = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && roleManager != null) {
+        roleManager.isRoleHeld(RoleManager.ROLE_BROWSER)
+    } else {
+        try {
+            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse("http://"))
+            val resolveInfo = context.packageManager.resolveActivity(browserIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            resolveInfo?.activityInfo?.packageName == context.packageName
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun requestDefaultBrowser() {
+        triggerTapHaptic()
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
+                val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_BROWSER)
+                defaultBrowserLauncher.launch(intent)
+            } else {
+                val intent = Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+                context.startActivity(intent)
+            }
+        } catch (_: Exception) {
+            try {
+                val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", context.packageName, null)
+                }
+                context.startActivity(intent)
+            } catch (_: Exception) {}
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Surface(
+                modifier = Modifier
+                    .padding(vertical = 12.dp)
+                    .size(width = 36.dp, height = 4.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.outlineVariant
+            ) {}
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawVerticalScrollbar(scrollState)
+                .verticalScroll(scrollState)
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Browser Settings",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                BouncyIconButton(onClick = {
+                    triggerTapHaptic()
+                    onDismiss()
+                }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 1. Privacy Shield Hero Card with Tap Tooltip (Enlarged to fill space when default browser is set)
+            OutlinedCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .bouncyClick(cornerRadius = 24.dp) {
+                        triggerTapHaptic()
+                        showBlockedTrackersDialog = true
+                    },
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.outlinedCardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDefaultBrowser) 0.95f else 0.85f)
+                ),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+            ) {
+                Column(modifier = Modifier.padding(if (isDefaultBrowser) 24.dp else 20.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(if (isDefaultBrowser) 60.dp else 54.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Shield,
+                                        contentDescription = "Panda Shield",
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(if (isDefaultBrowser) 34.dp else 30.dp)
+                                    )
+                                }
+                            }
+                            Column {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Panda Privacy Shield",
+                                        style = if (isDefaultBrowser) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    BouncyIconButton(
+                                        onClick = {
+                                            triggerTapHaptic()
+                                            showShieldTooltip = !showShieldTooltip
+                                        },
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Info,
+                                            contentDescription = "Shield Info",
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "$activeTabBlockedCount Trackers & Ads Blocked",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+
+                    // Interactive Tooltip / Info Banner
+                    AnimatedVisibility(
+                        visible = showShieldTooltip,
+                        enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)),
+                        exit = fadeOut(spring(stiffness = Spring.StiffnessMediumLow))
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 14.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                        ) {
+                            Text(
+                                text = "Panda Privacy Shield intercepts third-party trackers, ad scripts, and telemetry beacons at the socket layer (shouldInterceptRequest) using an O(k) Reverse Domain Trie. No JavaScript is injected into web pages, ensuring zero DOM slowdown and maximum browser execution speed.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(14.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // If browser is NOT default, show compact default browser setting card below shield
+            if (!isDefaultBrowser) {
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .bouncyClick(cornerRadius = 16.dp) {
+                            requestDefaultBrowser()
+                        },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.outlinedCardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Public,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Column {
+                                Text(
+                                    text = "Set as Default Browser",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Open web links automatically with Panda",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        FilledTonalButton(
+                            onClick = { requestDefaultBrowser() },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Text("Set Default", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // 1st Major Section: Downloads & Network
+            Text(
+                text = "Downloads & Network",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    // Download Settings Row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .bouncyClick(cornerRadius = 12.dp) {
+                                triggerTapHaptic()
+                                isDownloadSettingsOpen = true
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Folder,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "Download Settings",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Location, prompt, parallel downloading & auto-open",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                    // View Downloads Page
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .bouncyClick(cornerRadius = 12.dp) {
+                                triggerTapHaptic()
+                                onDownloads()
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "Downloads",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Manage downloaded files & active transfers",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // 2nd Major Section: Browsing Experience
+            Text(
+                text = "Browsing Experience",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                )
+            ) {
+                Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                    VerticalNavigationRow(
+                        icon = Icons.Rounded.Dashboard,
+                        title = "Quick Tools & Tiles",
+                        subtitle = "Private tab, history, bookmarks, downloads, zoom, translate & reader",
+                        onClick = {
+                            triggerTapHaptic()
+                            isQuickToolsOpen = true
+                        }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                    VerticalNavigationRow(
+                        icon = Icons.Rounded.Tab,
+                        title = "Tab Management",
+                        subtitle = "Swipe to close, close all tabs behavior & background freeze",
+                        onClick = {
+                            triggerTapHaptic()
+                            isTabSettingsOpen = true
+                        }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // 3rd Major Section: Search & Navigation
+            Text(
+                text = "Search & Navigation",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                )
+            ) {
+                Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                    VerticalNavigationRow(
+                        icon = Icons.Rounded.Search,
+                        title = "Search Engine (${settings.selectedSearchEngine.name})",
+                        subtitle = "Default search engine for address bar queries",
+                        onClick = {
+                            triggerTapHaptic()
+                            showEngineSelectionDialog = true
+                        }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                    VerticalNavigationRow(
+                        icon = Icons.Rounded.Home,
+                        title = "Home Destination",
+                        subtitle = when (settings.homeUrlType) {
+                            "PANDA_HOME" -> "Panda Home Screen"
+                            "SEARCH_ENGINE" -> "Default search engine homepage"
+                            else -> settings.customHomeUrl
+                        },
+                        onClick = {
+                            triggerTapHaptic()
+                            showHomeDestinationDialog = true
+                        }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // 4th Major Section: Privacy & Security
+            Text(
+                text = "Privacy & Security",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+
+                    // Tracking Prevention (Shield with crossed swords icon)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_shield_swords),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = "Tracking Prevention",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        BouncyIconButton(
+                            onClick = {
+                                triggerTapHaptic()
+                                infoDialogTitle = "Tracking Prevention"
+                                infoDialogMessage = "• Basic: Blocks known cryptominers and fingerprinters. Minimal impact on website layouts.\n\n• Balanced (Default): Intercepts third-party trackers, telemetry beacons, and intrusive tracking ads. Optimal blend of privacy and web compatibility.\n\n• Strict: Blocks virtually all third-party tracking scripts, social widgets, and ad networks across every site."
+                            },
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = "Info",
+                                tint = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = when (settings.trackingPreventionLevel) {
+                            TrackingPreventionLevel.BASIC -> "Basic — Blocks cryptominers & fingerprinters"
+                            TrackingPreventionLevel.BALANCED -> "Balanced (Recommended) — Blocks trackers, ads & telemetry (Default)"
+                            TrackingPreventionLevel.STRICT -> "Strict — Blocks virtually all trackers & social widgets"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ThemeOptionChip(
+                            label = "Basic",
+                            isSelected = settings.trackingPreventionLevel == TrackingPreventionLevel.BASIC,
+                            fontSize = 11.5.sp,
+                            horizontalPadding = 4.dp,
+                            onClick = {
+                                triggerTapHaptic()
+                                settings.trackingPreventionLevel = TrackingPreventionLevel.BASIC
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ThemeOptionChip(
+                            label = "Balanced",
+                            isSelected = settings.trackingPreventionLevel == TrackingPreventionLevel.BALANCED,
+                            fontSize = 11.5.sp,
+                            horizontalPadding = 4.dp,
+                            onClick = {
+                                triggerTapHaptic()
+                                settings.trackingPreventionLevel = TrackingPreventionLevel.BALANCED
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ThemeOptionChip(
+                            label = "Strict",
+                            isSelected = settings.trackingPreventionLevel == TrackingPreventionLevel.STRICT,
+                            fontSize = 11.5.sp,
+                            horizontalPadding = 4.dp,
+                            onClick = {
+                                triggerTapHaptic()
+                                settings.trackingPreventionLevel = TrackingPreventionLevel.STRICT
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                    // Clear Browsing Data
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .bouncyClick(cornerRadius = 12.dp) {
+                                triggerTapHaptic()
+                                showClearDataDialog = true
+                            }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "Clear Browsing Data",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Clear history, cookies, cache, and downloads",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.outlineVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                    // Privacy (DNT & Cookies)
+                    Text(
+                        text = "Privacy",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Send Do Not Track Request Toggle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .bouncyClick(cornerRadius = 12.dp) {
+                                triggerTapHaptic()
+                                settings.sendDoNotTrack = !settings.sendDoNotTrack
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VisibilityOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "Send Do Not Track Request",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    BouncyIconButton(
+                                        onClick = {
+                                            triggerTapHaptic()
+                                            infoDialogTitle = "Do Not Track (DNT)"
+                                            infoDialogMessage = "Informs websites, advertisers, and tracking networks that you do not want your web browsing activity, queries, and history tracked across different domains.\n\nPanda transmits the DNT: 1 and Sec-GPC: 1 (Global Privacy Control) headers with all web requests."
+                                        },
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Info,
+                                            contentDescription = "Info",
+                                            tint = MaterialTheme.colorScheme.outline,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = if (settings.sendDoNotTrack) "Active (DNT: 1 & Sec-GPC: 1)" else "Disabled",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = settings.sendDoNotTrack,
+                            onCheckedChange = {
+                                triggerTapHaptic()
+                                settings.sendDoNotTrack = it
+                            }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Reject Cookie Settings (Cookie icon instead of Shield)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_cookie),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = "Reject Cookie Settings",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        BouncyIconButton(
+                            onClick = {
+                                triggerTapHaptic()
+                                infoDialogTitle = "Reject Cookie Settings"
+                                infoDialogMessage = "• Essential Only (Default): Rejects non-essential third-party tracking cookies across websites while preserving essential first-party cookies for logins and site preferences.\n\n• Reject All: Blocks all cookies completely across every website.\n\n• Allow All: Accepts both first-party and third-party cookies."
+                            },
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = "Info",
+                                tint = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = when (settings.cookiePolicy) {
+                            CookiePolicy.ESSENTIAL_ONLY -> "Only essential cookies accepted; 3rd-party trackers blocked (Default)"
+                            CookiePolicy.BLOCK_ALL -> "All cookies rejected and blocked"
+                            CookiePolicy.ALLOW_ALL -> "All cookies accepted (including 3rd-party)"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ThemeOptionChip(
+                            label = "Essential Only",
+                            isSelected = settings.cookiePolicy == CookiePolicy.ESSENTIAL_ONLY,
+                            fontSize = 11.sp,
+                            horizontalPadding = 2.dp,
+                            onClick = {
+                                triggerTapHaptic()
+                                settings.cookiePolicy = CookiePolicy.ESSENTIAL_ONLY
+                                val cm = android.webkit.CookieManager.getInstance()
+                                cm.setAcceptCookie(true)
+                                cm.flush()
+                            },
+                            modifier = Modifier.weight(1.2f)
+                        )
+                        ThemeOptionChip(
+                            label = "Reject All",
+                            isSelected = settings.cookiePolicy == CookiePolicy.BLOCK_ALL,
+                            fontSize = 11.sp,
+                            horizontalPadding = 2.dp,
+                            onClick = {
+                                triggerTapHaptic()
+                                settings.cookiePolicy = CookiePolicy.BLOCK_ALL
+                                val cm = android.webkit.CookieManager.getInstance()
+                                cm.setAcceptCookie(false)
+                                cm.flush()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ThemeOptionChip(
+                            label = "Allow All",
+                            isSelected = settings.cookiePolicy == CookiePolicy.ALLOW_ALL,
+                            fontSize = 11.sp,
+                            horizontalPadding = 2.dp,
+                            onClick = {
+                                triggerTapHaptic()
+                                settings.cookiePolicy = CookiePolicy.ALLOW_ALL
+                                val cm = android.webkit.CookieManager.getInstance()
+                                cm.setAcceptCookie(true)
+                                cm.flush()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                    // Site Settings Row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .bouncyClick(cornerRadius = 12.dp) {
+                                triggerTapHaptic()
+                                isSiteSettingsOpen = true
+                            }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Language,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "Site Settings",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Permissions, JavaScript, popups & auto-revocation",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.outlineVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // 5th Major Section: Display & Appearance
+            Text(
+                text = "Display & Appearance",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                )
+            ) {
+                Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                    VerticalNavigationRow(
+                        icon = Icons.Rounded.Palette,
+                        title = "Display, Theme & Haptics",
+                        subtitle = "Theme mode, AMOLED black, colors, animations & vibration",
+                        onClick = {
+                            triggerTapHaptic()
+                            isDisplayThemeOpen = true
+                        }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // 6th Major Section: About
+            Text(
+                text = "About",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .bouncyClick(cornerRadius = 12.dp) {
+                                triggerTapHaptic()
+                                isAboutOpen = true
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "About Panda",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Version 1.0.0 • Made by Agnish Chatterjee",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+
+    // Modal Sub-Sheets
+    QuickToolsSheet(
+        visible = isQuickToolsOpen,
+        settings = settings,
+        onDismiss = { isQuickToolsOpen = false },
+        onNewPrivateTab = {
+            isQuickToolsOpen = false
+            onDismiss()
+            onNewPrivateTab()
+        },
+        onHistory = {
+            isQuickToolsOpen = false
+            onDismiss()
+            onHistory()
+        },
+        onDownloads = {
+            isQuickToolsOpen = false
+            onDismiss()
+            onDownloads()
+        },
+        onBookmarks = {
+            isQuickToolsOpen = false
+            onDismiss()
+            onBookmarks()
+        },
+        onFindOnPage = {
+            isQuickToolsOpen = false
+            onDismiss()
+            onFindOnPage()
+        },
+        onToggleDesktopSite = onToggleDesktopSite,
+        onZoom = {
+            isQuickToolsOpen = false
+            onDismiss()
+            onZoom()
+        },
+        onTranslate = {
+            isQuickToolsOpen = false
+            onDismiss()
+            onTranslate()
+        },
+        onReadingMode = {
+            isQuickToolsOpen = false
+            onDismiss()
+            onReadingMode()
+        },
+        onShare = {
+            isQuickToolsOpen = false
+            onDismiss()
+            onShare()
+        },
+        onCustomizeToolbar = {
+            isQuickToolsOpen = false
+            onDismiss()
+            onCustomizeMenu()
+        }
+    )
+
+    TabSettingsSheet(
+        visible = isTabSettingsOpen,
+        settings = settings,
+        onDismiss = { isTabSettingsOpen = false }
+    )
+
+    DisplayAndThemeSheet(
+        visible = isDisplayThemeOpen,
+        settings = settings,
+        onDismiss = { isDisplayThemeOpen = false },
+        onOpenLanguageDialog = { showLanguageDialog = true },
+        onOpenCustomizeToolbar = {
+            isDisplayThemeOpen = false
+            onDismiss()
+            onCustomizeMenu()
+        }
+    )
+
+    SiteSettingsSheet(
+        visible = isSiteSettingsOpen,
+        settings = settings,
+        onDismiss = { isSiteSettingsOpen = false }
+    )
+
+    DownloadSettingsSheet(
+        visible = isDownloadSettingsOpen,
+        settings = settings,
+        onDismiss = { isDownloadSettingsOpen = false }
+    )
+
+    AboutSheet(
+        visible = isAboutOpen,
+        onDismiss = {
+            triggerTapHaptic()
+            isAboutOpen = false
+        }
+    )
+
+    // Interactive "i" Information Popup Dialog
+    if (infoDialogTitle != null && infoDialogMessage != null) {
+        AlertDialog(
+            onDismissRequest = {
+                infoDialogTitle = null
+                infoDialogMessage = null
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.outline
+                )
+            },
+            title = {
+                Text(text = infoDialogTitle ?: "", fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(text = infoDialogMessage ?: "", style = MaterialTheme.typography.bodyMedium)
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    triggerTapHaptic()
+                    infoDialogTitle = null
+                    infoDialogMessage = null
+                }) {
+                    Text("Got it")
+                }
+            },
+            shape = RoundedCornerShape(24.dp)
+        )
+    }
+
+    // Clear Browsing Data Dialog
+    if (showClearDataDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                triggerTapHaptic()
+                showClearDataDialog = false
+            },
+            icon = {
+                Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            },
+            title = {
+                Text("Clear Browsing Data", fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Choose what browsing artifacts to erase from Panda:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .bouncyClick(cornerRadius = 8.dp) {
+                                triggerTapHaptic()
+                                clearAllDataMode = true
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = clearAllDataMode,
+                            onClick = {
+                                triggerTapHaptic()
+                                clearAllDataMode = true
+                            }
+                        )
+                        Column(modifier = Modifier.padding(start = 8.dp)) {
+                            Text("Clear all (Recommended)", fontWeight = FontWeight.SemiBold)
+                            Text("Erase history, cookies, cache, site storage, and downloads in one tap.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .bouncyClick(cornerRadius = 8.dp) {
+                                triggerTapHaptic()
+                                clearAllDataMode = false
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = !clearAllDataMode,
+                            onClick = {
+                                triggerTapHaptic()
+                                clearAllDataMode = false
+                            }
+                        )
+                        Column(modifier = Modifier.padding(start = 8.dp)) {
+                            Text("Choose what to clear", fontWeight = FontWeight.SemiBold)
+                            Text("Select specific types of data to erase.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+
+                    if (!clearAllDataMode) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Column(modifier = Modifier.padding(start = 16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = clearHistoryChecked, onCheckedChange = { clearHistoryChecked = it; triggerTapHaptic() })
+                                Text("Browsing History", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = clearCookiesChecked, onCheckedChange = { clearCookiesChecked = it; triggerTapHaptic() })
+                                Text("Cookies & Site Data", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = clearCacheChecked, onCheckedChange = { clearCacheChecked = it; triggerTapHaptic() })
+                                Text("Cached Images & Files", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = clearStorageChecked, onCheckedChange = { clearStorageChecked = it; triggerTapHaptic() })
+                                Text("Site Storage & Form Data", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = clearDownloadsChecked, onCheckedChange = { clearDownloadsChecked = it; triggerTapHaptic() })
+                                Text("Download History", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        triggerTapHaptic()
+                        if (clearAllDataMode) {
+                            onClearBrowsingData?.invoke(true, true, true, true, true)
+                        } else {
+                            onClearBrowsingData?.invoke(
+                                clearHistoryChecked,
+                                clearCookiesChecked,
+                                clearCacheChecked,
+                                clearStorageChecked,
+                                clearDownloadsChecked
+                            )
+                        }
+                        showClearDataDialog = false
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Clear Now")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    triggerTapHaptic()
+                    showClearDataDialog = false
+                }) {
+                    Text("Cancel")
+                }
+            },
+            shape = RoundedCornerShape(24.dp)
+        )
+    }
+
+    // Language Dialog
+    if (showLanguageDialog) {
+        val coroutineScope = rememberCoroutineScope()
+        AlertDialog(
+            onDismissRequest = {
+                triggerTapHaptic()
+                showLanguageDialog = false
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.Language,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(32.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "Browser Language",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = "Websites and search engines will display content in this language.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    BrowserLanguage.supportedLanguages.forEach { lang ->
+                        val isSelected = settings.selectedLanguageCode == lang.code
+                        val isDownloaded = settings.isLanguageDownloaded(lang.code)
+                        val isDownloading = downloadingLanguageCode == lang.code
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(enabled = isDownloaded && !isDownloading) {
+                                    triggerTapHaptic()
+                                    settings.selectedLanguageCode = lang.code
+                                    try {
+                                        android.webkit.CookieManager.getInstance().setCookie(
+                                            "https://www.google.com",
+                                            "PREF=hl=${settings.getLanguageCode()}; path=/; domain=.google.com"
+                                        )
+                                    } catch (_: Exception) {}
+                                    showLanguageDialog = false
+                                }
+                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = lang.displayName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (lang.isPreinstalled) "${lang.nativeName} • Preinstalled"
+                                           else if (isDownloaded) "${lang.nativeName} • Downloaded"
+                                           else "${lang.nativeName} • ${lang.downloadSizeMb} MB",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.outline
+                                )
+                            }
+
+                            if (isDownloading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    strokeWidth = 2.5.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else if (isDownloaded) {
+                                RadioButton(
+                                    selected = isSelected,
+                                    onClick = {
+                                        triggerTapHaptic()
+                                        settings.selectedLanguageCode = lang.code
+                                        try {
+                                            android.webkit.CookieManager.getInstance().setCookie(
+                                                "https://www.google.com",
+                                                "PREF=hl=${settings.getLanguageCode()}; path=/; domain=.google.com"
+                                            )
+                                        } catch (_: Exception) {}
+                                        showLanguageDialog = false
+                                    }
+                                )
+                            } else {
+                                FilledTonalButton(
+                                    onClick = {
+                                        triggerTapHaptic()
+                                        downloadingLanguageCode = lang.code
+                                        coroutineScope.launch {
+                                            kotlinx.coroutines.delay(650)
+                                            settings.markLanguageDownloaded(lang.code)
+                                            settings.selectedLanguageCode = lang.code
+                                            downloadingLanguageCode = null
+                                            triggerTapHaptic()
+                                            try {
+                                                android.webkit.CookieManager.getInstance().setCookie(
+                                                    "https://www.google.com",
+                                                    "PREF=hl=${settings.getLanguageCode()}; path=/; domain=.google.com"
+                                                )
+                                            } catch (_: Exception) {}
+                                            showLanguageDialog = false
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Download,
+                                        contentDescription = "Download",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Download", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        triggerTapHaptic()
+                        showLanguageDialog = false
+                    }
+                ) {
+                    Text("Close")
+                }
+            },
+            shape = RoundedCornerShape(28.dp)
+        )
+    }
+
+    // Dialog for Selecting Search Engine
+    if (showEngineSelectionDialog) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showEngineSelectionDialog = false }) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Choose Search Engine",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        BouncyIconButton(onClick = { showEngineSelectionDialog = false }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    settings.searchEngines.forEach { engine ->
+                        val isSelected = engine.id == settings.selectedSearchEngine.id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .bouncyClick(cornerRadius = 12.dp) {
+                                    triggerTapHaptic()
+                                    settings.selectedSearchEngine = engine
+                                    showEngineSelectionDialog = false
+                                }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                RadioButton(
+                                    selected = isSelected,
+                                    onClick = {
+                                        triggerTapHaptic()
+                                        settings.selectedSearchEngine = engine
+                                        showEngineSelectionDialog = false
+                                    }
+                                )
+                                Column {
+                                    Text(
+                                        text = engine.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = engine.queryUrlTemplate,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.outline
+                                    )
+                                }
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                // Edit button for any search engine (preloaded or custom)
+                                BouncyIconButton(
+                                    onClick = {
+                                        triggerTapHaptic()
+                                        editingEngine = engine
+                                        editEngineName = engine.name
+                                        editEngineUrl = engine.queryUrlTemplate
+                                        showEditEngineDialog = true
+                                    },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "Edit Engine",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+
+                                // Delete button for any search engine if more than 1 engine remains
+                                if (settings.searchEngines.size > 1) {
+                                    BouncyIconButton(
+                                        onClick = {
+                                            triggerTapHaptic()
+                                            settings.removeSearchEngine(engine.id)
+                                        },
+                                        modifier = Modifier.size(30.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Delete,
+                                            contentDescription = "Remove Engine",
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    FilledTonalButton(
+                        onClick = {
+                            triggerTapHaptic()
+                            showAddEngineDialog = true
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Add Custom Search Engine")
+                    }
+                }
+            }
+        }
+    }
+
+    // Dialog for Editing Search Engine
+    if (showEditEngineDialog && editingEngine != null) {
+        val targetEngine = editingEngine!!
+        AlertDialog(
+            onDismissRequest = { showEditEngineDialog = false },
+            icon = {
+                Icon(Icons.Rounded.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            },
+            title = {
+                Text("Edit Search Engine", fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = editEngineName,
+                        onValueChange = { editEngineName = it },
+                        label = { Text("Engine Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = editEngineUrl,
+                        onValueChange = { editEngineUrl = it },
+                        label = { Text("Search Query URL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        triggerTapHaptic()
+                        if (editEngineName.isNotBlank() && editEngineUrl.isNotBlank()) {
+                            settings.updateSearchEngine(
+                                targetEngine.id,
+                                editEngineName.trim(),
+                                editEngineUrl.trim()
+                            )
+                        }
+                        showEditEngineDialog = false
+                    }
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditEngineDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+            shape = RoundedCornerShape(24.dp)
+        )
+    }
+
+    // Dialog for Selecting Home Destination
+    if (showHomeDestinationDialog) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showHomeDestinationDialog = false }) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Home Button Destination",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        BouncyIconButton(onClick = { showHomeDestinationDialog = false }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Option 1: Panda Home Screen
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .bouncyClick(cornerRadius = 12.dp) {
+                                triggerTapHaptic()
+                                settings.homeUrlType = "PANDA_HOME"
+                                showHomeDestinationDialog = false
+                            }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        RadioButton(
+                            selected = settings.homeUrlType == "PANDA_HOME",
+                            onClick = {
+                                triggerTapHaptic()
+                                settings.homeUrlType = "PANDA_HOME"
+                                showHomeDestinationDialog = false
+                            }
+                        )
+                        Column {
+                            Text(
+                                text = "Panda Home Screen",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (settings.homeUrlType == "PANDA_HOME") FontWeight.SemiBold else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Aesthetic new tab with clock, weather, quick links & quotes",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        }
+                    }
+
+                    // Option 2: Default Search Engine
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .bouncyClick(cornerRadius = 12.dp) {
+                                triggerTapHaptic()
+                                settings.homeUrlType = "SEARCH_ENGINE"
+                                showHomeDestinationDialog = false
+                            }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        RadioButton(
+                            selected = settings.homeUrlType == "SEARCH_ENGINE",
+                            onClick = {
+                                triggerTapHaptic()
+                                settings.homeUrlType = "SEARCH_ENGINE"
+                                showHomeDestinationDialog = false
+                            }
+                        )
+                        Column {
+                            Text(
+                                text = "Default Search Engine",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (settings.homeUrlType == "SEARCH_ENGINE") FontWeight.SemiBold else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = settings.selectedSearchEngine.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .bouncyClick(cornerRadius = 12.dp) {
+                                triggerTapHaptic()
+                                settings.homeUrlType = "CUSTOM"
+                            }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        RadioButton(
+                            selected = settings.homeUrlType == "CUSTOM",
+                            onClick = {
+                                triggerTapHaptic()
+                                settings.homeUrlType = "CUSTOM"
+                            }
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Custom Webpage",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (settings.homeUrlType == "CUSTOM") FontWeight.SemiBold else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (settings.homeUrlType == "CUSTOM") {
+                                OutlinedTextField(
+                                    value = settings.customHomeUrl,
+                                    onValueChange = { settings.customHomeUrl = it },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    placeholder = { Text("https://example.com") }
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Button(
+                            onClick = {
+                                triggerTapHaptic()
+                                showHomeDestinationDialog = false
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Done")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Dialog for Adding a Custom Search Engine
+    if (showAddEngineDialog) {
+        var engineName by remember { mutableStateOf("") }
+        var engineUrl by remember { mutableStateOf("") }
+        var isError by remember { mutableStateOf(false) }
+
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showAddEngineDialog = false }) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(
+                        text = "Add Custom Search Engine",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    OutlinedTextField(
+                        value = engineName,
+                        onValueChange = {
+                            engineName = it
+                            isError = false
+                        },
+                        label = { Text("Engine Name") },
+                        placeholder = { Text("e.g. Startpage") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = engineUrl,
+                        onValueChange = {
+                            engineUrl = it
+                            isError = false
+                        },
+                        label = { Text("Query URL") },
+                        placeholder = { Text("https://example.com/search?q=%s") },
+                        singleLine = true,
+                        isError = isError,
+                        supportingText = {
+                            Text("Use '%s' where search terms should be inserted.")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { showAddEngineDialog = false }) {
+                            Text("Cancel")
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                triggerTapHaptic()
+                                if (engineName.isNotBlank() && engineUrl.isNotBlank()) {
+                                    val success = settings.addSearchEngine(engineName, engineUrl)
+                                    if (success) {
+                                        showAddEngineDialog = false
+                                    } else {
+                                        isError = true
+                                    }
+                                } else {
+                                    isError = true
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Add Engine")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Dialog showing real-time blocked trackers and ads
+    if (showBlockedTrackersDialog) {
+        AlertDialog(
+            onDismissRequest = { showBlockedTrackersDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.Shield,
+                    contentDescription = "Panda Shield",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "Intercepted Trackers & Ads",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                ) {
+                    Text(
+                        text = "Requests blocked at the network socket layer using Reverse Domain Tries without injecting code into pages.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    if (NetworkFilter.recentBlockedTrackers.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = "Clean",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                                Text(
+                                    text = "No trackers intercepted yet",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "All web traffic is currently clean.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(NetworkFilter.recentBlockedTrackers) { item ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f, fill = false)) {
+                                            Text(
+                                                text = item.domain,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = item.category,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                                            modifier = Modifier.padding(start = 8.dp)
+                                        ) {
+                                            Text(
+                                                text = "Blocked",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        triggerTapHaptic()
+                        showBlockedTrackersDialog = false
+                    }
+                ) {
+                    Text("Close")
+                }
+            },
+            dismissButton = {
+                if (NetworkFilter.recentBlockedTrackers.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            triggerTapHaptic()
+                            NetworkFilter.recentBlockedTrackers.clear()
+                        }
+                    ) {
+                        Text("Clear Log")
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun VerticalNavigationRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .bouncyClick(cornerRadius = 12.dp, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp)
+            )
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.outlineVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+fun ThemeOptionChip(
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    fontSize: androidx.compose.ui.unit.TextUnit = 12.sp,
+    horizontalPadding: androidx.compose.ui.unit.Dp = 4.dp
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .bouncyClick(cornerRadius = 14.dp, onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(
+            1.dp,
+            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 9.dp, horizontal = horizontalPadding),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                fontSize = fontSize,
+                maxLines = 1,
+                softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}

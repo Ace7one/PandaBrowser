@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <group
+        android:pivotX="54"
+        android:pivotY="55"
+        android:scaleX="0.74"
+        android:scaleY="0.74"
+        android:translateY="4">
+
+        <!-- Left Outer Ear -->
+        <path
+            android:fillColor="#1E2530"
+            android:pathData="M36,26 A10,10 0 1,1 35.9,26 Z" />
+        <!-- Left Inner Ear -->
+        <path
+            android:fillColor="#475569"
+            android:pathData="M36,31 A5,5 0 1,1 35.9,31 Z" />
+
+        <!-- Right Outer Ear -->
+        <path
+            android:fillColor="#1E2530"
+            android:pathData="M72,26 A10,10 0 1,1 71.9,26 Z" />
+        <!-- Right Inner Ear -->
+        <path
+            android:fillColor="#475569"
+            android:pathData="M72,31 A5,5 0 1,1 71.9,31 Z" />
+
+        <!-- Panda Face Base -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M54,30 A25,25 0 1,1 53.9,30 Z" />
+
+        <!-- Soft Cheeks -->
+        <path
+            android:fillColor="#FFB3BA"
+            android:pathData="M36,57 A4,4 0 1,1 35.9,57 Z" />
+        <path
+            android:fillColor="#FFB3BA"
+            android:pathData="M72,57 A4,4 0 1,1 71.9,57 Z" />
+
+        <!-- Left Eye Patch -->
+        <path
+            android:fillColor="#1E2530"
+            android:pathData="M42,45 C46,44 49,47 48,52 C47,57 43,59 39,58 C36,57 35,52 37,48 Z" />
+        <!-- Left Pupil -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M44,49 A2.2,2.2 0 1,1 43.9,49 Z" />
+
+        <!-- Right Eye Patch -->
+        <path
+            android:fillColor="#1E2530"
+            android:pathData="M66,45 C62,44 59,47 60,52 C61,57 65,59 69,58 C72,57 73,52 71,48 Z" />
+        <!-- Right Pupil -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M64,49 A2.2,2.2 0 1,1 63.9,49 Z" />
+
+        <!-- Cute Nose -->
+        <path
+            android:fillColor="#1E2530"
+            android:pathData="M51,60 Q54,59 57,60 Q58,63 54,64 Q50,63 51,60 Z" />
+        <!-- Nose Highlight -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M53,60 A0.8,0.8 0 1,1 52.9,60 Z" />
+
+        <!-- Smile -->
+        <path
+            android:strokeColor="#1E2530"
+            android:strokeWidth="1.5"
+            android:strokeLineCap="round"
+            android:fillColor="#00000000"
+            android:pathData="M54,64 L54,66 M50,66 Q54,69 58,66" />
+    </group>
+</vector>

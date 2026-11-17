@@ -1,0 +1,124 @@
+package com.panda.browser
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.panda.browser.data.BrowserSettings
+import com.panda.browser.ui.theme.BrowserScreen
+import com.panda.browser.ui.theme.OnboardingPrivacyScreen
+import com.panda.browser.ui.theme.PandaBrowserTheme
+import com.panda.browser.ui.theme.WelcomeSplashScreen
+
+class MainActivity : ComponentActivity() {
+
+    private var activeSettings: BrowserSettings? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        // Request notification permission on Android 13+ (API 33+) so download progress notifications show up
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
+            }
+        }
+
+        // Prevent Android from letterboxing or adding black bars around the camera cutout
+        window.attributes.layoutInDisplayCutoutMode =
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+
+        setContent {
+            val prefs = remember { getSharedPreferences("panda_prefs", MODE_PRIVATE) }
+            val browserSettings = remember {
+                val settings = BrowserSettings().apply {
+                    loadFromPreferences(applicationContext)
+                    val savedHomeUrlType = prefs.getString("home_url_type", null)
+                    if (savedHomeUrlType != null) {
+                        homeUrlType = savedHomeUrlType
+                    }
+                }
+                activeSettings = settings
+                settings
+            }
+
+            androidx.compose.runtime.DisposableEffect(Unit) {
+                onDispose {
+                    browserSettings.saveToPreferences(applicationContext)
+                }
+            }
+
+            var hasCompletedOnboarding by remember {
+                mutableStateOf(prefs.getBoolean("has_completed_onboarding", false))
+            }
+
+            var onboardingStep by remember {
+                mutableIntStateOf(if (hasCompletedOnboarding) 2 else 0)
+            }
+
+            PandaBrowserTheme(
+                themeMode = browserSettings.themeMode,
+                isAmoledBlack = browserSettings.isAmoledBlack,
+                colorStyle = browserSettings.colorStyle,
+                customAccentColor = browserSettings.getCustomAccentColor()
+            ) {
+                when (onboardingStep) {
+                    0 -> {
+                        WelcomeSplashScreen(
+                            onGettingStarted = {
+                                onboardingStep = 1
+                            }
+                        )
+                    }
+                    1 -> {
+                        OnboardingPrivacyScreen(
+                            onSelectCustomHome = {
+                                browserSettings.homeUrlType = "PANDA_HOME"
+                                browserSettings.saveToPreferences(applicationContext)
+                                prefs.edit()
+                                    .putBoolean("has_completed_onboarding", true)
+                                    .putString("home_url_type", "PANDA_HOME")
+                                    .apply()
+                                hasCompletedOnboarding = true
+                                onboardingStep = 2
+                            },
+                            onSelectDirectBrowsing = {
+                                browserSettings.homeUrlType = "SEARCH_ENGINE"
+                                browserSettings.saveToPreferences(applicationContext)
+                                prefs.edit()
+                                    .putBoolean("has_completed_onboarding", true)
+                                    .putString("home_url_type", "SEARCH_ENGINE")
+                                    .apply()
+                                hasCompletedOnboarding = true
+                                onboardingStep = 2
+                            }
+                        )
+                    }
+                    else -> {
+                        BrowserScreen(browserSettings = browserSettings)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        activeSettings?.saveToPreferences(applicationContext)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        activeSettings?.saveToPreferences(applicationContext)
+    }
+}
