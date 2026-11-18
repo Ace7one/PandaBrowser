@@ -3,6 +3,7 @@ package com.panda.browser.ui.theme
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -263,8 +264,8 @@ fun Modifier.addressBarFillProgress(
     cornerRadius: Dp = 22.dp
 ): Modifier = composed {
     val fillAlpha by animateFloatAsState(
-        targetValue = if (isLoading && progressFraction in 0.01f..0.99f) 1f else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        targetValue = if (isLoading) 1f else 0f,
+        animationSpec = if (isLoading) tween(durationMillis = 150) else tween(durationMillis = 350, delayMillis = 260),
         label = "FillAlpha"
     )
 
@@ -278,9 +279,9 @@ fun Modifier.addressBarFillProgress(
             drawRoundRect(
                 brush = Brush.horizontalGradient(
                     colors = listOf(
-                        fillColor.copy(alpha = 0.12f * fillAlpha),
-                        accentColor.copy(alpha = 0.20f * fillAlpha),
-                        fillColor.copy(alpha = 0.26f * fillAlpha)
+                        fillColor.copy(alpha = 0.16f * fillAlpha),
+                        accentColor.copy(alpha = 0.25f * fillAlpha),
+                        fillColor.copy(alpha = 0.32f * fillAlpha)
                     ),
                     startX = 0f,
                     endX = currentFillWidth
@@ -294,15 +295,15 @@ fun Modifier.addressBarFillProgress(
                 brush = Brush.horizontalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        accentColor.copy(alpha = 0.45f * fillAlpha),
-                        fillColor.copy(alpha = 0.85f * fillAlpha)
+                        accentColor.copy(alpha = 0.50f * fillAlpha),
+                        fillColor.copy(alpha = 0.90f * fillAlpha)
                     ),
                     startX = (currentFillWidth - 28.dp.toPx()).coerceAtLeast(0f),
                     endX = currentFillWidth
                 ),
                 cornerRadius = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx()),
                 size = Size(currentFillWidth, size.height),
-                style = Stroke(width = 1.8.dp.toPx())
+                style = Stroke(width = 2.dp.toPx())
             )
         }
     }

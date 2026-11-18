@@ -5,6 +5,9 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import com.panda.browser.engine.NetworkFilter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -343,9 +346,16 @@ fun BookmarksSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .clickable {
-                                    onNavigate(item.url)
-                                    onDismiss()
+                                .pointerInput(item.url) {
+                                    detectTapGestures(
+                                        onPress = {
+                                            // Speculative DNS pre-warming on touch-down (ACTION_DOWN) on Dispatchers.IO (Optimization #7)
+                                            NetworkFilter.prewarmDns(item.url)
+                                            tryAwaitRelease()
+                                            onNavigate(item.url)
+                                            onDismiss()
+                                        }
+                                    )
                                 },
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(

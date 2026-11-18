@@ -7,9 +7,10 @@ import androidx.core.content.getSystemService
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * CPU Clock Boost & Governor Hint Manager using Android PerformanceHintManager (API 31+).
+ * Organic Interaction-Driven CPU Clock Boost & Governor Hint Manager using Android PerformanceHintManager (API 31+).
  * Binds to the main UI/WebView thread (Process.myTid()) with an 8.33ms target duration (120Hz frame budget).
- * Boosts prime CPU cores immediately during page loading and active touch scrolling.
+ * Boosts prime CPU cores organically during real user activity (touch down, move, fling deceleration for 2s)
+ * and active page loading, naturally scaling down when the user is reading to conserve battery.
  */
 object CpuBoostManager {
 
@@ -17,6 +18,12 @@ object CpuBoostManager {
 
     private var hintSession: PerformanceHintManager.Session? = null
     private val initialized = AtomicBoolean(false)
+
+    @Volatile
+    private var isLoading = false
+
+    @Volatile
+    private var lastUserInteractionTime = 0L
 
     fun initialize(context: Context) {
         if (initialized.compareAndSet(false, true)) {
@@ -30,22 +37,58 @@ object CpuBoostManager {
         }
     }
 
-    /**
-     * Reports an actual duration to the CPU governor session.
-     * When heavy operations occur (page load, touch scroll), signaling duration keeps the governor on prime frequencies.
-     */
-    fun reportWorkDuration(actualDurationNs: Long) {
+    fun onPageStarted() {
+        isLoading = true
+        reportWorkDurationInternal(TARGET_FRAME_DURATION_NS)
+    }
+
+    fun onPageFinished() {
+        isLoading = false
+    }
+
+    fun onTouchDownOrMove() {
+        lastUserInteractionTime = System.currentTimeMillis()
+        reportWorkDurationInternal(TARGET_FRAME_DURATION_NS)
+    }
+
+    fun onTouchUp() {
+        lastUserInteractionTime = System.currentTimeMillis()
+        // 2-second tail to cover fling deceleration smoothly
+        reportWorkDurationInternal(TARGET_FRAME_DURATION_NS)
+    }
+
+    fun onScroll() {
+        lastUserInteractionTime = System.currentTimeMillis()
+        reportWorkDurationInternal(TARGET_FRAME_DURATION_NS)
+    }
+
+    fun isBoostActive(): Boolean {
+        if (isLoading) return true
+        return (System.currentTimeMillis() - lastUserInteractionTime) < 2000L
+    }
+
+    private fun reportWorkDurationInternal(durationNs: Long) {
         try {
-            hintSession?.reportActualWorkDuration(actualDurationNs)
+            hintSession?.reportActualWorkDuration(durationNs)
         } catch (_: Exception) {}
     }
 
     /**
-     * Boosts CPU governor for high load events (page start, active scroll, benchmark running).
+     * Reports an actual duration to the CPU governor session if boost is currently active.
+     */
+    fun reportWorkDuration(actualDurationNs: Long) {
+        if (isBoostActive()) {
+            reportWorkDurationInternal(actualDurationNs)
+        }
+    }
+
+    /**
+     * Boosts CPU governor for high load events (page start, active scroll, touch).
      */
     fun boostCpu() {
-        // Reporting an intentional 8.33ms duration keeps the governor active in the highest performance p-state
-        reportWorkDuration(TARGET_FRAME_DURATION_NS)
+        if (isBoostActive()) {
+            reportWorkDurationInternal(TARGET_FRAME_DURATION_NS)
+        }
     }
 
     fun close() {
@@ -54,5 +97,7 @@ object CpuBoostManager {
         } catch (_: Exception) {}
         hintSession = null
         initialized.set(false)
+        isLoading = false
+        lastUserInteractionTime = 0L
     }
 }

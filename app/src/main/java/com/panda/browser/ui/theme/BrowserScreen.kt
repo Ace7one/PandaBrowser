@@ -32,10 +32,13 @@ import androidx.core.view.ViewCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -88,6 +91,7 @@ import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.AlertDialog
@@ -489,13 +493,36 @@ fun BrowserScreen(
         }
     }
 
-    // Spring physics progress animation
-    val progressFraction = (activeTab?.loadProgress ?: 0) / 100f
-    val animatedProgress by animateFloatAsState(
-        targetValue = progressFraction,
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
-        label = "ProgressSpring"
-    )
+    // Active page loading state
+    val isLoadingPage = ((activeTab?.loadProgress ?: 100) < 100) && activeTab?.url != "panda://home"
+
+    // Responsive progress animation that snaps forward on new navigation and never sweeps backwards
+    val progressFraction = (activeTab?.loadProgress ?: 100) / 100f
+    val animatedProgress = remember { Animatable(1f) }
+
+    LaunchedEffect(activeTab?.id) {
+        animatedProgress.snapTo(if (isLoadingPage) progressFraction.coerceIn(0.08f, 1f) else 1f)
+    }
+
+    LaunchedEffect(progressFraction, isLoadingPage) {
+        if (isLoadingPage) {
+            if (progressFraction <= 0.20f && animatedProgress.value > 0.40f) {
+                // New navigation initiated: snap to origin so it never animates backwards
+                animatedProgress.snapTo(0.06f)
+            }
+            animatedProgress.animateTo(
+                targetValue = progressFraction.coerceIn(0.06f, 1f),
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+            )
+        } else {
+            if (animatedProgress.value < 1f) {
+                animatedProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 150)
+                )
+            }
+        }
+    }
 
     // Animated cogwheel rotation
     val cogRotation by animateFloatAsState(
@@ -545,7 +572,13 @@ fun BrowserScreen(
         }
         textFieldValue = TextFieldValue(text = if (finalUrl == "panda://home") "" else finalUrl)
         activeTab?.let { tab ->
-            tabManager.updateTab(tab.id) { it.copy(url = finalUrl, title = if (finalUrl == "panda://home") "Panda Home" else tab.title) }
+            tabManager.updateTab(tab.id) {
+                it.copy(
+                    url = finalUrl,
+                    title = if (finalUrl == "panda://home") "Panda Home" else tab.title,
+                    loadProgress = if (finalUrl == "panda://home") 100 else 15
+                )
+            }
             if (finalUrl != "panda://home") {
                 tabManager.getActiveWebView()?.let {
                     loadUrlWithHeaders(it, finalUrl, browserSettings)
@@ -738,23 +771,25 @@ fun BrowserScreen(
             }
         }
 
-            // 2. Floating Bottom Pill Toolbar (Shrinks on scroll with liquid smooth spring physics)
-            val pillPaddingHorizontal by animateDpAsState(
-                targetValue = if (isToolbarCollapsed && !isEditingAddress) 48.dp else 14.dp,
-                animationSpec = spring(stiffness = Spring.StiffnessLow, dampingRatio = Spring.DampingRatioMediumBouncy),
-                label = "PillPadding"
+            // 2. Floating Bottom Pill Toolbar (GPU-Translated TranslationY - Optimization #1)
+            val toolbarTranslationY by animateFloatAsState(
+                targetValue = if (isToolbarCollapsed && !isEditingAddress) 350f else 0f,
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+                label = "ToolbarTranslationY"
             )
 
-            val isLoadingPage = activeTab?.loadProgress in 1..99
+
 
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .imePadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = pillPaddingHorizontal, vertical = 10.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
                     .fillMaxWidth()
-                    .animateContentSize(spring(stiffness = Spring.StiffnessLow, dampingRatio = Spring.DampingRatioNoBouncy)),
+                    .graphicsLayer {
+                        translationY = toolbarTranslationY
+                    },
                 shape = RoundedCornerShape(32.dp),
                 tonalElevation = 2.dp,
                 shadowElevation = 0.dp,
@@ -779,7 +814,7 @@ fun BrowserScreen(
                                     .weight(1f)
                                     .height(48.dp)
                                     .addressBarFillProgress(
-                                        progressFraction = animatedProgress,
+                                        progressFraction = animatedProgress.value,
                                         isLoading = isLoadingPage,
                                         fillColor = MaterialTheme.colorScheme.primary,
                                         accentColor = MaterialTheme.colorScheme.tertiary,
@@ -808,7 +843,7 @@ fun BrowserScreen(
                                         .fillMaxSize()
                                         .padding(horizontal = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = if (isToolbarCollapsed) Arrangement.Center else Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     BouncyIconButton(
                                         onClick = {
@@ -832,15 +867,15 @@ fun BrowserScreen(
                                         text = shortenedDisplayHost.ifBlank { "Search or type URL" },
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Medium,
-                                        textAlign = if (isToolbarCollapsed) TextAlign.Center else TextAlign.Start,
+                                        textAlign = TextAlign.Start,
                                         color = if (shortenedDisplayHost.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = if (!isToolbarCollapsed) Modifier.weight(1f) else Modifier
+                                        modifier = Modifier.weight(1f)
                                     )
 
                                     // One-tap star bookmark toggle on the right of the address bar when expanded (hidden on Panda Home)
-                                    if (!isToolbarCollapsed && activeTab?.url != "panda://home") {
+                                    if (activeTab?.url != "panda://home") {
                                         BouncyIconButton(
                                             onClick = {
                                                 triggerTapHaptic()
@@ -916,48 +951,37 @@ fun BrowserScreen(
                             )
                         }
 
-                        // Settings Icon: Hidden in compact scroll mode, visible when expanded or editing
-                        AnimatedVisibility(
-                            visible = !isToolbarCollapsed || isEditingAddress,
-                            enter = fadeIn(spring(stiffness = Spring.StiffnessLow)),
-                            exit = fadeOut(spring(stiffness = Spring.StiffnessLow))
-                        ) {
-                            FilledTonalIconButton(
-                                onClick = {
-                                    triggerTapHaptic()
-                                    isToolbarCollapsed = false
-                                    isSettingsOpen = true
-                                },
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .glowBorder(
-                                        primaryColor = MaterialTheme.colorScheme.primary,
-                                        secondaryColor = MaterialTheme.colorScheme.tertiary,
-                                        cornerRadius = 22.dp
-                                    )
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Settings,
-                                    contentDescription = "Browser Settings",
-                                    modifier = Modifier.rotate(cogRotation)
+                        // Settings Icon: Stable in top row
+                        FilledTonalIconButton(
+                            onClick = {
+                                triggerTapHaptic()
+                                isToolbarCollapsed = false
+                                isSettingsOpen = true
+                            },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .glowBorder(
+                                    primaryColor = MaterialTheme.colorScheme.primary,
+                                    secondaryColor = MaterialTheme.colorScheme.tertiary,
+                                    cornerRadius = 22.dp
                                 )
-                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "Browser Settings",
+                                modifier = Modifier.rotate(cogRotation)
+                            )
                         }
                     }
 
-                    // Bottom Customizable Toolbar: Collapses on scroll, expands when scrolling up or focused
-                    AnimatedVisibility(
-                        visible = !isToolbarCollapsed || isEditingAddress,
-                        enter = fadeIn(spring(stiffness = Spring.StiffnessLow)),
-                        exit = fadeOut(spring(stiffness = Spring.StiffnessLow))
+                    // Bottom Customizable Toolbar: Fixed row layout sliding on GPU
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
                             browserSettings.toolbarActions.forEach { action ->
                                 when (action) {
                                     ToolbarAction.HOME -> {
@@ -1020,10 +1044,23 @@ fun BrowserScreen(
                                         BouncyIconButton(
                                             onClick = {
                                                 triggerTapHaptic()
-                                                tabManager.getActiveWebView()?.reload()
+                                                if (isLoadingPage) {
+                                                    tabManager.getActiveWebView()?.stopLoading()
+                                                    activeTab?.let { tab ->
+                                                        tabManager.updateTab(tab.id) { it.copy(loadProgress = 100) }
+                                                    }
+                                                } else {
+                                                    activeTab?.let { tab ->
+                                                        tabManager.updateTab(tab.id) { it.copy(loadProgress = 15) }
+                                                    }
+                                                    tabManager.getActiveWebView()?.reload()
+                                                }
                                             }
                                         ) {
-                                            Icon(Icons.Rounded.Refresh, contentDescription = "Reload")
+                                            Icon(
+                                                imageVector = if (isLoadingPage) Icons.Rounded.Close else Icons.Rounded.Refresh,
+                                                contentDescription = if (isLoadingPage) "Stop loading" else "Reload"
+                                            )
                                         }
                                     }
                                     ToolbarAction.BOOKMARKS -> {
@@ -1205,7 +1242,6 @@ fun BrowserScreen(
                         }
                     }
                 }
-            }
 
             // Floating Find on Page Search Bar
             AnimatedVisibility(
@@ -2030,45 +2066,40 @@ private fun loadUrlWithHeaders(webView: WebView, url: String, browserSettings: B
 }
 
 /**
- * Injects lightweight DOM cosmetic shielding script to hide YouTube ad banners
- * and automatically clicks skip button as soon as it appears without muting or seeking the main video.
+ * Builds low-overhead DocumentStart JavaScript for Web API permissions and privacy restrictions (Optimization #2).
+ * Injected once before first paint using WebViewCompat.addDocumentStartJavaScript with zero reflow.
  */
-private fun injectYouTubeShield(view: WebView?, url: String?) {
-    if (url == null || (!url.contains("youtube.com") && !url.contains("youtu.be"))) return
-    val ytShield = """
-        (function() {
-            if (window._panda_yt_guard) return;
-            window._panda_yt_guard = true;
-            try {
-                const style = document.createElement('style');
-                style.textContent = `
-                    ytd-ad-slot-renderer,
-                    ytd-promoted-video-renderer, ytd-in-feed-ad-layout-renderer,
-                    ytd-banner-promo-renderer, ytm-promoted-sparkles-web-renderer,
-                    ytm-companion-ad-renderer, .ad-container, .sparkles-light-cta,
-                    ytm-promoted-sparkles-text-search-web-renderer,
-                    #player-ads, ytd-player-legacy-desktop-watch-ads-renderer {
-                        display: none !important;
-                    }
-                `;
-                (document.head || document.documentElement).appendChild(style);
-            } catch (_) {}
-            function autoSkipYouTubeAds() {
-                try {
-                    const skipBtns = document.querySelectorAll(
-                        '.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .videoAdUiSkipButton, button.ytp-ad-skip-button, .ytp-ad-skip-button-slot button'
-                    );
-                    skipBtns.forEach(b => { try { b.click(); } catch(__) {} });
-                    const ad = document.querySelector('.ad-showing video, .ad-interrupting video');
-                    if (ad && isFinite(ad.duration)) {
-                        ad.currentTime = ad.duration;
-                    }
-                } catch (_) {}
-            }
-            setInterval(autoSkipYouTubeAds, 400);
-        })();
-    """.trimIndent()
-    view?.evaluateJavascript(ytShield, null)
+private fun buildDocumentStartScript(browserSettings: BrowserSettings): String {
+    val jsList = mutableListOf<String>()
+    if (!browserSettings.siteSettings.motionSensors) {
+        jsList.add("window.DeviceMotionEvent = undefined; window.DeviceOrientationEvent = undefined;")
+    }
+    if (browserSettings.siteSettings.clipboard == SitePermissionState.BLOCKED) {
+        jsList.add("if (navigator.clipboard) navigator.clipboard.readText = () => Promise.reject('Blocked');")
+    }
+    if (browserSettings.siteSettings.fileEditing == SitePermissionState.BLOCKED) {
+        jsList.add("window.showOpenFilePicker = () => Promise.reject('Blocked'); window.showSaveFilePicker = () => Promise.reject('Blocked'); window.showDirectoryPicker = () => Promise.reject('Blocked');")
+    }
+    if (browserSettings.siteSettings.notifications == SitePermissionState.BLOCKED) {
+        jsList.add("if (window.Notification) { window.Notification.requestPermission = () => Promise.resolve('denied'); window.Notification.permission = 'denied'; }")
+    }
+    if (browserSettings.siteSettings.usb == SitePermissionState.BLOCKED) {
+        jsList.add("if (navigator.usb) navigator.usb.requestDevice = () => Promise.reject('Blocked');")
+    }
+    if (browserSettings.siteSettings.serialPort == SitePermissionState.BLOCKED) {
+        jsList.add("if (navigator.serial) navigator.serial.requestPort = () => Promise.reject('Blocked');")
+    }
+    if (browserSettings.siteSettings.nfc == SitePermissionState.BLOCKED) {
+        jsList.add("window.NDEFReader = undefined;")
+    }
+    if (browserSettings.siteSettings.virtualReality == SitePermissionState.BLOCKED || browserSettings.siteSettings.augmentedReality == SitePermissionState.BLOCKED) {
+        jsList.add("if (navigator.xr) navigator.xr.requestSession = () => Promise.reject('Blocked');")
+    }
+    return if (jsList.isNotEmpty()) {
+        "try {\n" + jsList.joinToString("\n") + "\n} catch (_) {}"
+    } else {
+        ""
+    }
 }
 
 /**
@@ -2114,11 +2145,13 @@ class NestedScrollWebView @JvmOverloads constructor(
 
         when (action) {
             MotionEvent.ACTION_DOWN -> {
+                com.panda.browser.util.CpuBoostManager.onTouchDownOrMove()
                 lastY = y
                 startNestedScroll(ViewCompat.SCROLL_AXIS_VERTICAL, ViewCompat.TYPE_TOUCH)
                 handled = super.onTouchEvent(motionEvent)
             }
             MotionEvent.ACTION_MOVE -> {
+                com.panda.browser.util.CpuBoostManager.onTouchDownOrMove()
                 var deltaY = lastY - y
                 if (dispatchNestedPreScroll(0, deltaY, scrollConsumed, scrollOffset, ViewCompat.TYPE_TOUCH)) {
                     deltaY -= scrollConsumed[1]
@@ -2133,6 +2166,7 @@ class NestedScrollWebView @JvmOverloads constructor(
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                com.panda.browser.util.CpuBoostManager.onTouchUp()
                 handled = super.onTouchEvent(motionEvent)
                 stopNestedScroll(ViewCompat.TYPE_TOUCH)
             }
@@ -2211,6 +2245,21 @@ private fun createConfiguredWebView(
         // Set WebView layer type to NONE to prevent double-buffering texture overhead
         setLayerType(View.LAYER_TYPE_NONE, null)
 
+        // Eliminate native scrollbar & overscroll redraw overhead (Optimization #5)
+        isVerticalScrollBarEnabled = false
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = View.OVER_SCROLL_NEVER
+
+        // DocumentStart script injection for zero-reflow Web API restrictions (Optimization #2)
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            val docStartJs = buildDocumentStartScript(browserSettings)
+            if (docStartJs.isNotBlank()) {
+                try {
+                    androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, docStartJs, setOf("*"))
+                } catch (_: Throwable) {}
+            }
+        }
+
         // Android 15+ (API 35+) high refresh rate hint on WebView
         if (android.os.Build.VERSION.SDK_INT >= 35) {
             try {
@@ -2283,23 +2332,28 @@ private fun createConfiguredWebView(
             } catch (_: Exception) {}
         }
 
-        // Tap on page requests focus, cancels address editing, and boosts CPU
+        // Tap on page requests focus, cancels address editing, and boosts CPU organically
         setOnTouchListener { v, event ->
-            if (event.action == MotionEvent.ACTION_DOWN) {
-                if (!v.hasFocus()) {
-                    v.requestFocus()
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                    if (!v.hasFocus()) {
+                        v.requestFocus()
+                    }
+                    com.panda.browser.util.CpuBoostManager.onTouchDownOrMove()
                 }
-                com.panda.browser.util.CpuBoostManager.boostCpu()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    com.panda.browser.util.CpuBoostManager.onTouchUp()
+                }
             }
             onTouchPage()
             false
         }
 
-        // Scroll listener for dynamic toolbar shrinking & CPU governor boosting during active scroll
+        // Scroll listener for dynamic toolbar sliding & CPU governor boosting during active scroll
         setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
             val delta = scrollY - oldScrollY
             if (delta != 0) {
-                com.panda.browser.util.CpuBoostManager.boostCpu()
+                com.panda.browser.util.CpuBoostManager.onScroll()
             }
             onScrollDelta(delta)
         }
@@ -2387,11 +2441,15 @@ private fun createConfiguredWebView(
                         }
                     }
                 }
+                if (request.isForMainFrame) {
+                    isPageFullyLoaded = false
+                    tabManager.updateTab(tabId) { it.copy(loadProgress = 15) }
+                }
                 return false
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                com.panda.browser.util.CpuBoostManager.boostCpu()
+                com.panda.browser.util.CpuBoostManager.onPageStarted()
                 isPageFullyLoaded = false
 
                 // Extract and update activeTabMainFrameHost
@@ -2399,51 +2457,28 @@ private fun createConfiguredWebView(
                     activeTabMainFrameHost = NetworkFilter.extractHost(url)
                 }
 
-                // Apply Web API permissions and sensor restrictions
-                val jsRestrictions = mutableListOf<String>()
-                if (!browserSettings.siteSettings.motionSensors) {
-                    jsRestrictions.add("try { window.DeviceMotionEvent = undefined; window.DeviceOrientationEvent = undefined; } catch(_) {}")
+                // Fallback document-start execution only if DOCUMENT_START_SCRIPT is unsupported
+                if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                    val fallbackJs = buildDocumentStartScript(browserSettings)
+                    if (fallbackJs.isNotBlank()) {
+                        view?.evaluateJavascript(fallbackJs, null)
+                    }
                 }
-                if (browserSettings.siteSettings.clipboard == SitePermissionState.BLOCKED) {
-                    jsRestrictions.add("try { if (navigator.clipboard) { navigator.clipboard.readText = () => Promise.reject('Blocked'); } } catch(_) {}")
-                }
-                if (browserSettings.siteSettings.fileEditing == SitePermissionState.BLOCKED) {
-                    jsRestrictions.add("try { window.showOpenFilePicker = () => Promise.reject('Blocked'); window.showSaveFilePicker = () => Promise.reject('Blocked'); window.showDirectoryPicker = () => Promise.reject('Blocked'); } catch(_) {}")
-                }
-                if (browserSettings.siteSettings.notifications == SitePermissionState.BLOCKED) {
-                    jsRestrictions.add("try { if (window.Notification) { window.Notification.requestPermission = () => Promise.resolve('denied'); window.Notification.permission = 'denied'; } } catch(_) {}")
-                }
-                if (browserSettings.siteSettings.usb == SitePermissionState.BLOCKED) {
-                    jsRestrictions.add("try { if (navigator.usb) { navigator.usb.requestDevice = () => Promise.reject('Blocked'); } } catch(_) {}")
-                }
-                if (browserSettings.siteSettings.serialPort == SitePermissionState.BLOCKED) {
-                    jsRestrictions.add("try { if (navigator.serial) { navigator.serial.requestPort = () => Promise.reject('Blocked'); } } catch(_) {}")
-                }
-                if (browserSettings.siteSettings.nfc == SitePermissionState.BLOCKED) {
-                    jsRestrictions.add("try { window.NDEFReader = undefined; } catch(_) {}")
-                }
-                if (browserSettings.siteSettings.virtualReality == SitePermissionState.BLOCKED || browserSettings.siteSettings.augmentedReality == SitePermissionState.BLOCKED) {
-                    jsRestrictions.add("try { if (navigator.xr) { navigator.xr.requestSession = () => Promise.reject('Blocked'); } } catch(_) {}")
-                }
-                if (jsRestrictions.isNotEmpty()) {
-                    view?.evaluateJavascript(jsRestrictions.joinToString("\n"), null)
-                }
-
-                // YouTube Ad Blocker & Banner Suppressor
-                injectYouTubeShield(view, url)
 
                 url?.let { newUrl ->
                     tabManager.updateTab(tabId) {
                         it.copy(
                             url = newUrl,
                             canGoBack = view?.canGoBack() ?: false,
-                            canGoForward = view?.canGoForward() ?: false
+                            canGoForward = view?.canGoForward() ?: false,
+                            loadProgress = 15
                         )
                     }
                 }
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
+                com.panda.browser.util.CpuBoostManager.onPageFinished()
                 isPageFullyLoaded = true
                 lastCompletedUrl = url
                 flushBlockedCounter()
@@ -2456,9 +2491,6 @@ private fun createConfiguredWebView(
                     )
                 }
 
-                // YouTube Ad Blocker & Banner Suppressor
-                injectYouTubeShield(view, url)
-
                 // Automatically record operational browsing history if enabled
                 if (browserSettings.keepBrowsingHistory && !url.isNullOrBlank() && !url.startsWith("about:")) {
                     dbHelper.addHistory(view?.title ?: url, url)
@@ -2468,15 +2500,15 @@ private fun createConfiguredWebView(
                 onPageFinishedSuccess()
             }
 
-            // Accurate forward/back history state synchronization
-            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
-                super.doUpdateVisitedHistory(view, url, isReload)
-                tabManager.updateTab(tabId) {
-                    it.copy(
-                        url = url ?: it.url,
-                        canGoBack = view?.canGoBack() ?: false,
-                        canGoForward = view?.canGoForward() ?: false
-                    )
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    isPageFullyLoaded = true
+                    tabManager.updateTab(tabId) { it.copy(loadProgress = 100) }
                 }
             }
         }
@@ -2491,13 +2523,15 @@ private fun createConfiguredWebView(
             }
 
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                // Compose UI Silence: gate off progress updates once 100 is reached
-                if (isPageFullyLoaded && newProgress == 100) return
-                if (newProgress == 100) {
+                if (newProgress >= 100) {
                     isPageFullyLoaded = true
                     flushBlockedCounter()
+                    tabManager.updateTab(tabId) { it.copy(loadProgress = 100) }
+                } else if (!isPageFullyLoaded) {
+                    tabManager.updateTab(tabId) {
+                        it.copy(loadProgress = maxOf(it.loadProgress, newProgress))
+                    }
                 }
-                tabManager.updateTab(tabId) { it.copy(loadProgress = newProgress) }
             }
 
             override fun onReceivedTitle(view: WebView?, title: String?) {

@@ -1259,7 +1259,7 @@ fun SettingsSheet(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Version 1.0.3 Alpha • Made by Agnish Chatterjee",
+                                    text = "Version 1.1.0 Alpha • Made by Agnish Chatterjee",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

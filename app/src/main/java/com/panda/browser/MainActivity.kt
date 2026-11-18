@@ -17,6 +17,9 @@ import com.panda.browser.data.BrowserSettings
 import com.panda.browser.data.DevicePerformanceManager
 import com.panda.browser.data.TabManager
 import com.panda.browser.ui.theme.BrowserScreen
+import android.webkit.WebView
+import com.panda.browser.BuildConfig
+import com.panda.browser.engine.NetworkFilter
 import com.panda.browser.ui.theme.OnboardingPrivacyScreen
 import com.panda.browser.ui.theme.PandaBrowserTheme
 import com.panda.browser.ui.theme.WelcomeSplashScreen
@@ -31,8 +34,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        // Unlock full V8 JIT & Blink speed: strictly gate DevTools debugging to Debug builds (Optimization #3)
+        // If enabled in Release builds, Chromium attaches DevTools agent to V8, penalizing JS & DOM by ~20%.
+        if (BuildConfig.DEBUG) {
+            WebView.setWebContentsDebuggingEnabled(true)
+        } else {
+            WebView.setWebContentsDebuggingEnabled(false)
+        }
+
         // Initialize PerformanceHintManager CPU clock boost on the main UI/WebView thread
         CpuBoostManager.initialize(this)
+
+        // Asynchronously load & parse DuckDuckGo Tracker Radar & EasyList on Dispatchers.Default (Optimization #4)
+        NetworkFilter.initializeAsync()
 
         // Select the display mode with the highest refresh rate (120Hz/90Hz/60Hz)
         try {

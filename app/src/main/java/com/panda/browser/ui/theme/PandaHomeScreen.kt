@@ -5,6 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -136,6 +138,22 @@ fun PandaHomeScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var showAddLinkDialog by remember { mutableStateOf(false) }
+
+    // Speculative DNS pre-warming during search bar typing (Optimization #7)
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.isNotBlank()) {
+            delay(200)
+            val q = searchQuery.trim()
+            val hostToPrewarm = when {
+                q.startsWith("http://") || q.startsWith("https://") -> NetworkFilter.extractHost(q)
+                q.contains(".") && !q.contains(" ") -> q.substringBefore('/')
+                else -> null
+            }
+            if (!hostToPrewarm.isNullOrEmpty()) {
+                NetworkFilter.prewarmDns(hostToPrewarm)
+            }
+        }
+    }
 
     fun submitSearch() {
         val q = searchQuery.trim()
@@ -550,10 +568,16 @@ private fun QuickLinkTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .padding(horizontal = 10.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onClick() }
+            .pointerInput(item.url) {
+                detectTapGestures(
+                    onPress = {
+                        // Speculative DNS pre-warming on touch-down (ACTION_DOWN) on Dispatchers.IO (Optimization #7)
+                        NetworkFilter.prewarmDns(item.url)
+                        tryAwaitRelease()
+                        onClick()
+                    }
+                )
+            }
     ) {
         Surface(
             shape = CircleShape,

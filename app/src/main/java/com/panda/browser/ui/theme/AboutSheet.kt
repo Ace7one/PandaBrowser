@@ -164,7 +164,7 @@ fun AboutSheet(
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Text(
-                            text = "Version 1.0.3 Alpha",
+                            text = "Version 1.1.0 Alpha",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
