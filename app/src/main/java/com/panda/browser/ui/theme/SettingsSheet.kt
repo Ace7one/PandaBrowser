@@ -1,5 +1,6 @@
 package com.panda.browser.ui.theme
 
+import com.panda.browser.BuildConfig
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
@@ -1259,7 +1260,7 @@ fun SettingsSheet(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Version 1.1.0 Alpha • Made by Agnish Chatterjee",
+                                    text = "Version ${BuildConfig.VERSION_NAME} • Made by Agnish Chatterjee",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

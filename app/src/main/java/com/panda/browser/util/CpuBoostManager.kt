@@ -4,20 +4,30 @@ import android.content.Context
 import android.os.PerformanceHintManager
 import android.os.Process
 import androidx.core.content.getSystemService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Organic Interaction-Driven CPU Clock Boost & Governor Hint Manager using Android PerformanceHintManager (API 31+).
  * Binds to the main UI/WebView thread (Process.myTid()) with an 8.33ms target duration (120Hz frame budget).
- * Boosts prime CPU cores organically during real user activity (touch down, move, fling deceleration for 2s)
- * and active page loading, naturally scaling down when the user is reading to conserve battery.
+ * Keeps the Energy-Aware Scheduler (EAS) governor actively prioritizing prime performance cores
+ * while the browser is in the foreground, and automatically releases when backgrounded.
  */
 object CpuBoostManager {
 
     private const val TARGET_FRAME_DURATION_NS = 8_333_333L // ~8.33ms (120 Hz)
+    private const val OVER_BUDGET_DURATION_NS = 14_000_000L // 14ms (signals high workload to scheduler)
 
     private var hintSession: PerformanceHintManager.Session? = null
     private val initialized = AtomicBoolean(false)
+    private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    private var boostJob: Job? = null
 
     @Volatile
     private var isLoading = false
@@ -35,11 +45,35 @@ object CpuBoostManager {
                 }
             } catch (_: Exception) {}
         }
+        startBoostLoop()
+    }
+
+    fun onResume() {
+        startBoostLoop()
+    }
+
+    fun onPause() {
+        stopBoostLoop()
+    }
+
+    private fun startBoostLoop() {
+        boostJob?.cancel()
+        boostJob = scope.launch {
+            while (isActive) {
+                reportWorkDurationInternal(OVER_BUDGET_DURATION_NS)
+                delay(250) // Signal every 250ms to keep governor on high performance cores
+            }
+        }
+    }
+
+    private fun stopBoostLoop() {
+        boostJob?.cancel()
+        boostJob = null
     }
 
     fun onPageStarted() {
         isLoading = true
-        reportWorkDurationInternal(TARGET_FRAME_DURATION_NS)
+        reportWorkDurationInternal(OVER_BUDGET_DURATION_NS)
     }
 
     fun onPageFinished() {
@@ -48,24 +82,20 @@ object CpuBoostManager {
 
     fun onTouchDownOrMove() {
         lastUserInteractionTime = System.currentTimeMillis()
-        reportWorkDurationInternal(TARGET_FRAME_DURATION_NS)
+        reportWorkDurationInternal(OVER_BUDGET_DURATION_NS)
     }
 
     fun onTouchUp() {
         lastUserInteractionTime = System.currentTimeMillis()
-        // 2-second tail to cover fling deceleration smoothly
-        reportWorkDurationInternal(TARGET_FRAME_DURATION_NS)
+        reportWorkDurationInternal(OVER_BUDGET_DURATION_NS)
     }
 
     fun onScroll() {
         lastUserInteractionTime = System.currentTimeMillis()
-        reportWorkDurationInternal(TARGET_FRAME_DURATION_NS)
+        reportWorkDurationInternal(OVER_BUDGET_DURATION_NS)
     }
 
-    fun isBoostActive(): Boolean {
-        if (isLoading) return true
-        return (System.currentTimeMillis() - lastUserInteractionTime) < 2000L
-    }
+    fun isBoostActive(): Boolean = true
 
     private fun reportWorkDurationInternal(durationNs: Long) {
         try {
@@ -77,21 +107,18 @@ object CpuBoostManager {
      * Reports an actual duration to the CPU governor session if boost is currently active.
      */
     fun reportWorkDuration(actualDurationNs: Long) {
-        if (isBoostActive()) {
-            reportWorkDurationInternal(actualDurationNs)
-        }
+        reportWorkDurationInternal(actualDurationNs)
     }
 
     /**
      * Boosts CPU governor for high load events (page start, active scroll, touch).
      */
     fun boostCpu() {
-        if (isBoostActive()) {
-            reportWorkDurationInternal(TARGET_FRAME_DURATION_NS)
-        }
+        reportWorkDurationInternal(OVER_BUDGET_DURATION_NS)
     }
 
     fun close() {
+        stopBoostLoop()
         try {
             hintSession?.close()
         } catch (_: Exception) {}

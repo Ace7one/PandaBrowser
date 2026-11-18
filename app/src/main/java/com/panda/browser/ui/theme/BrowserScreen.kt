@@ -760,6 +760,10 @@ fun BrowserScreen(
                         update = { swipeRefresh ->
                             val webView = swipeRefresh.getChildAt(0) as? WebView ?: return@AndroidView
 
+                            if (swipeRefresh.isRefreshing && activeTab.loadProgress >= 100) {
+                                swipeRefresh.isRefreshing = false
+                            }
+
                             // Set Find on Page listener
                             webView.setFindListener { activeMatchOrdinal, numberOfMatches, _ ->
                                 findActiveIndex = activeMatchOrdinal
@@ -2077,23 +2081,8 @@ private fun buildDocumentStartScript(browserSettings: BrowserSettings): String {
     if (browserSettings.siteSettings.clipboard == SitePermissionState.BLOCKED) {
         jsList.add("if (navigator.clipboard) navigator.clipboard.readText = () => Promise.reject('Blocked');")
     }
-    if (browserSettings.siteSettings.fileEditing == SitePermissionState.BLOCKED) {
-        jsList.add("window.showOpenFilePicker = () => Promise.reject('Blocked'); window.showSaveFilePicker = () => Promise.reject('Blocked'); window.showDirectoryPicker = () => Promise.reject('Blocked');")
-    }
     if (browserSettings.siteSettings.notifications == SitePermissionState.BLOCKED) {
         jsList.add("if (window.Notification) { window.Notification.requestPermission = () => Promise.resolve('denied'); window.Notification.permission = 'denied'; }")
-    }
-    if (browserSettings.siteSettings.usb == SitePermissionState.BLOCKED) {
-        jsList.add("if (navigator.usb) navigator.usb.requestDevice = () => Promise.reject('Blocked');")
-    }
-    if (browserSettings.siteSettings.serialPort == SitePermissionState.BLOCKED) {
-        jsList.add("if (navigator.serial) navigator.serial.requestPort = () => Promise.reject('Blocked');")
-    }
-    if (browserSettings.siteSettings.nfc == SitePermissionState.BLOCKED) {
-        jsList.add("window.NDEFReader = undefined;")
-    }
-    if (browserSettings.siteSettings.virtualReality == SitePermissionState.BLOCKED || browserSettings.siteSettings.augmentedReality == SitePermissionState.BLOCKED) {
-        jsList.add("if (navigator.xr) navigator.xr.requestSession = () => Promise.reject('Blocked');")
     }
     return if (jsList.isNotEmpty()) {
         "try {\n" + jsList.joinToString("\n") + "\n} catch (_) {}"
@@ -2260,13 +2249,6 @@ private fun createConfiguredWebView(
             }
         }
 
-        // Android 15+ (API 35+) high refresh rate hint on WebView
-        if (android.os.Build.VERSION.SDK_INT >= 35) {
-            try {
-                setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH)
-            } catch (_: Exception) {}
-        }
-
         // Ensure proper focusability for soft keyboard (IME) input
         isFocusable = true
         isFocusableInTouchMode = true
@@ -2409,6 +2391,17 @@ private fun createConfiguredWebView(
                     return NetworkFilter.BLOCKED_RESPONSE
                 }
 
+                // Rapid signature check for known third-party ad scripts and video ad streams
+                if (NetworkFilter.isAdOrVideoTrackerPath(request.url?.path)) {
+                    val count = blockedCounter.incrementAndGet()
+                    val now = System.currentTimeMillis()
+                    if (now - lastBlockedFlushTime > 500L) {
+                        lastBlockedFlushTime = now
+                        flushBlockedCounter()
+                    }
+                    return NetworkFilter.BLOCKED_RESPONSE
+                }
+
                 // Third-party zero-allocation backward index scan
                 if (NetworkFilter.isHostBlocked(host, browserSettings.trackingPreventionLevel)) {
                     val count = blockedCounter.incrementAndGet()
@@ -2448,7 +2441,10 @@ private fun createConfiguredWebView(
                 return false
             }
 
+            private var pageLoadStartTimeMs: Long = 0L
+
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                pageLoadStartTimeMs = android.os.SystemClock.elapsedRealtime()
                 com.panda.browser.util.CpuBoostManager.onPageStarted()
                 isPageFullyLoaded = false
 
@@ -2478,6 +2474,10 @@ private fun createConfiguredWebView(
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
+                val durationMs = if (pageLoadStartTimeMs > 0L) android.os.SystemClock.elapsedRealtime() - pageLoadStartTimeMs else 0L
+                if (durationMs > 0L && !url.isNullOrBlank() && !url.startsWith("about:")) {
+                    android.util.Log.i("PandaPageLoad", "PAGE_LOAD_METRIC: url=$url durationMs=$durationMs")
+                }
                 com.panda.browser.util.CpuBoostManager.onPageFinished()
                 isPageFullyLoaded = true
                 lastCompletedUrl = url
@@ -2496,6 +2496,10 @@ private fun createConfiguredWebView(
                     dbHelper.addHistory(view?.title ?: url, url)
                 }
 
+                (view?.parent as? SwipeRefreshLayout)?.let { srl ->
+                    srl.post { srl.isRefreshing = false }
+                }
+
                 // Trigger subtle haptic pulse when page finish loads
                 onPageFinishedSuccess()
             }
@@ -2508,6 +2512,9 @@ private fun createConfiguredWebView(
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
                     isPageFullyLoaded = true
+                    (view?.parent as? SwipeRefreshLayout)?.let { srl ->
+                        srl.post { srl.isRefreshing = false }
+                    }
                     tabManager.updateTab(tabId) { it.copy(loadProgress = 100) }
                 }
             }
@@ -2524,13 +2531,17 @@ private fun createConfiguredWebView(
 
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 if (newProgress >= 100) {
-                    isPageFullyLoaded = true
-                    flushBlockedCounter()
-                    tabManager.updateTab(tabId) { it.copy(loadProgress = 100) }
-                } else if (!isPageFullyLoaded) {
-                    tabManager.updateTab(tabId) {
-                        it.copy(loadProgress = maxOf(it.loadProgress, newProgress))
+                    if (!isPageFullyLoaded) {
+                        isPageFullyLoaded = true
+                        (view?.parent as? SwipeRefreshLayout)?.let { srl ->
+                            srl.post { srl.isRefreshing = false }
+                        }
+                        flushBlockedCounter()
+                        tabManager.updateTab(tabId) { it.copy(loadProgress = 100) }
                     }
+                } else {
+                    isPageFullyLoaded = false
+                    tabManager.updateTab(tabId) { it.copy(loadProgress = newProgress) }
                 }
             }
 

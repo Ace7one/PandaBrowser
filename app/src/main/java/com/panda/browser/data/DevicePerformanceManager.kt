@@ -12,25 +12,26 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Silent, 100% automatic device hardware tier detection and RAM optimization manager.
  * No user-facing settings or toggles.
  *
- * Threshold: 6_200_000_000L bytes (~6.2 GB)
- * Standard Tier (<= 6.2 GB RAM):
- *  - Up to 3 live WebViews in LRU pool.
- *  - Background tab freezing via saveState(Bundle) + destroy().
+ * Threshold: 4_200_000_000L bytes (~4.2 GB)
+ * Budget Tier (<= 4 GB RAM):
+ *  - Aggressively preserves fluidity by keeping up to 2 live WebViews in LRU pool.
+ *  - Background tab freezing via saveState(Bundle) + destroy() to prevent LMK pressure.
  *  - offscreenPreRaster = false.
- * High-RAM Tier (> 6.2 GB RAM, 8GB/12GB+ devices):
- *  - Up to 5 live WebViews in LRU pool.
+ * Mid-range / High-RAM Tier (> 4 GB RAM, e.g. 6GB, 8GB, 12GB+ devices):
+ *  - Keeps up to 5 live WebViews in LRU pool for instant 0ms tab switching.
  *  - Pre-warms 1 spare hidden WebView via IdleHandler.
  *  - offscreenPreRaster = true ONLY on foreground active tab (false on background tabs).
+ *  - Inactive tabs in pool suspended via onPause() so foreground tab retains 100% CPU.
  */
 @Suppress("DEPRECATION")
 object DevicePerformanceManager : ComponentCallbacks2 {
 
-    private const val RAM_THRESHOLD_BYTES = 6_200_000_000L
+    private const val RAM_THRESHOLD_BYTES = 4_200_000_000L
 
     var isHighRamTier: Boolean = false
         private set
 
-    var maxLiveWebViews: Int = 3
+    var maxLiveWebViews: Int = 5
         private set
 
     private val initialized = AtomicBoolean(false)
@@ -50,7 +51,7 @@ object DevicePerformanceManager : ComponentCallbacks2 {
 
             val totalMem = memInfo.totalMem
             isHighRamTier = totalMem > RAM_THRESHOLD_BYTES
-            maxLiveWebViews = if (isHighRamTier) 5 else 3
+            maxLiveWebViews = if (isHighRamTier) 5 else 2
         }
     }
 

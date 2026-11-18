@@ -1,6 +1,7 @@
 package com.panda.browser
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -48,20 +49,6 @@ class MainActivity : ComponentActivity() {
         // Asynchronously load & parse DuckDuckGo Tracker Radar & EasyList on Dispatchers.Default (Optimization #4)
         NetworkFilter.initializeAsync()
 
-        // Select the display mode with the highest refresh rate (120Hz/90Hz/60Hz)
-        try {
-            val display = display
-            val supportedModes = display?.supportedModes
-            if (!supportedModes.isNullOrEmpty()) {
-                val maxMode = supportedModes.maxByOrNull { it.refreshRate }
-                if (maxMode != null) {
-                    val lp = window.attributes
-                    lp.preferredDisplayModeId = maxMode.modeId
-                    window.attributes = lp
-                }
-            }
-        } catch (_: Exception) {}
-
         // Request notification permission on Android 13+ (API 33+) so download progress notifications show up
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -94,6 +81,11 @@ class MainActivity : ComponentActivity() {
                 val tm = TabManager()
                 tm.restoreTabsState(applicationContext, browserSettings)
                 DevicePerformanceManager.initialize(applicationContext, tm)
+                intent?.dataString?.let { url ->
+                    if (url.isNotBlank()) {
+                        tm.createTab(url = url, select = true)
+                    }
+                }
                 tabManager = tm
                 tm
             }
@@ -162,10 +154,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        CpuBoostManager.onResume()
+    }
+
     override fun onPause() {
         super.onPause()
+        CpuBoostManager.onPause()
         activeSettings?.saveToPreferences(applicationContext)
         tabManager?.saveTabsState(applicationContext)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.dataString?.let { url ->
+            if (url.isNotBlank()) {
+                tabManager?.createTab(url = url, select = true)
+            }
+        }
     }
 
     override fun onStop() {

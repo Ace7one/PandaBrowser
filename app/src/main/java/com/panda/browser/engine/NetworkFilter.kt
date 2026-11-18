@@ -70,16 +70,33 @@ object NetworkFilter {
     )
 
     private val baseBalanced = baseBasic + listOf(
+        // Google Ads, Publisher Tags & Tracking
         "doubleclick.net", "googlesyndication.com", "googleadservices.com",
-        "google-analytics.com", "googletagmanager.com", "adservice.google.com",
-        "pagead2.googlesyndication.com", "ads.google.com", "facebook.net",
-        "connect.facebook.net", "pixel.facebook.com", "analytics.facebook.com",
-        "adnxs.com", "taboola.com", "outbrain.com", "criteo.com", "criteo.net",
-        "zedo.com", "rubiconproject.com", "pubmatic.com", "openx.net",
-        "casalemedia.com", "smartadserver.com", "moatads.com", "adroll.com",
-        "advertising.com", "bidswitch.net", "sovrn.com", "media.net", "inmobi.com",
-        "chartbeat.com", "revcontent.com", "popads.net", "exoclick.com",
-        "aax.amazon-adsystem.com", "amazon-adsystem.com"
+        "google-analytics.com", "googletagmanager.com", "googletagservices.com",
+        "adservice.google.com", "pagead2.googlesyndication.com", "ads.google.com",
+        "fundingchoicesmessages.google.com", "tpc.googlesyndication.com",
+        // Social Trackers & Pixels
+        "facebook.net", "connect.facebook.net", "pixel.facebook.com", "analytics.facebook.com",
+        // Programmatic Header Bidding & Ad Exchanges
+        "adnxs.com", "criteo.com", "criteo.net", "zedo.com", "rubiconproject.com",
+        "pubmatic.com", "openx.net", "casalemedia.com", "smartadserver.com",
+        "moatads.com", "adroll.com", "advertising.com", "bidswitch.net", "sovrn.com",
+        "media.net", "inmobi.com", "popads.net", "exoclick.com", "prebid.org",
+        "aax.amazon-adsystem.com", "amazon-adsystem.com", "yieldmo.com", "triplelift.com",
+        "gumgum.com", "nativo.com", "adform.net", "smartclip.net", "indexexchange.com",
+        "id5-sync.com", "crwdcntrl.net", "liveintent.com",
+        // Content Recommendation Widgets
+        "taboola.com", "outbrain.com", "revcontent.com", "mgid.com", "zergnet.com",
+        "disqus.com", "disquscdn.com", "sharethrough.com",
+        // Video Ad Players (stream multi-megabyte video ads on news pages)
+        "connatix.com", "aniview.com", "jwplayer.com", "jwplatform.com", "primis.tech",
+        "vdo.ai", "anyclip.com", "ex.co", "playwire.com", "brid.tv", "minute.ly",
+        "vi-serve.com", "undertone.com", "kargo.com", "teads.tv", "teads.com",
+        // News Trackers & Paywall/Analytics Telemetry (Quanta, The Verge, Reuters, BBC, CNN)
+        "piano.io", "tinypass.com", "chartbeat.com", "chartbeat.net", "parsely.com",
+        "scorecardresearch.com", "comscore.com", "imrworldwide.com", "quantcount.com",
+        "iasds01.com", "integralads.com", "doubleverify.com", "innovid.com",
+        "permutive.com", "permutive.app"
     )
 
     private val baseStrict = baseBalanced + listOf(
@@ -224,6 +241,24 @@ object NetworkFilter {
         }
         val path = request.url?.path ?: return false
         return path.contains("/beacon") || path.contains("/ping")
+    }
+
+    /**
+     * Rapid signature check for ad script filenames and video ad streams on third-party domains.
+     */
+    @JvmStatic
+    fun isAdOrVideoTrackerPath(path: String?): Boolean {
+        if (path == null) return false
+        val lower = path.lowercase()
+        return lower.endsWith("/gpt.js") ||
+                lower.contains("/pagead/") ||
+                lower.contains("/adservice/") ||
+                lower.contains("/prebid") ||
+                lower.contains("googletagservices") ||
+                lower.contains("outbrain.js") ||
+                lower.contains("taboola_loader") ||
+                lower.contains("/connatix.") ||
+                lower.contains("aniview.")
     }
 
     /**

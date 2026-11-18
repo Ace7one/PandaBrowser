@@ -2,7 +2,6 @@ package com.panda.browser.data
 
 import android.content.Context
 import android.os.Bundle
-import android.os.Looper
 import android.webkit.WebView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -32,10 +31,6 @@ class TabManager(initialHomeUrl: String = "https://www.google.com") {
 
     // Access order tracking for LRU eviction/freezing
     private val accessOrder = mutableListOf<String>()
-
-    // Pre-warmed spare WebView for 0ms new-tab creation on High-RAM tier
-    private var spareWebView: WebView? = null
-    private var isPrewarmingScheduled = false
 
     init {
         val initialTab = BrowserTab(
@@ -253,15 +248,8 @@ class TabManager(initialHomeUrl: String = "https://www.google.com") {
             return existing
         }
 
-        // Check if we have a pre-warmed spare WebView for instant loading
         val tab = tabs.find { it.id == tabId }
-        val webView = if (tab?.savedState == null && spareWebView != null) {
-            val spare = spareWebView!!
-            spareWebView = null
-            spare
-        } else {
-            factory(context)
-        }
+        val webView = factory(context)
 
         if (tab?.savedState != null) {
             webView.restoreState(tab.savedState)
@@ -273,7 +261,6 @@ class TabManager(initialHomeUrl: String = "https://www.google.com") {
         webViewPool[tabId] = webView
         enforceLruLimit()
         updateRendererPrioritiesAndRaster()
-        schedulePrewarmSpare(context, factory)
 
         return webView
     }
@@ -342,7 +329,7 @@ class TabManager(initialHomeUrl: String = "https://www.google.com") {
                             url = url,
                             title = title,
                             isArchived = isArchived,
-                            isFrozen = true // Start restored background tabs frozen
+                            isFrozen = i >= DevicePerformanceManager.maxLiveWebViews
                         )
                         tabs.add(tab)
                         accessOrder.add(id)
@@ -400,37 +387,12 @@ class TabManager(initialHomeUrl: String = "https://www.google.com") {
      * Configures renderer priority and offscreen pre-rasterization according to hardware tier and focus.
      */
     fun updateRendererPrioritiesAndRaster() {
-        val isHighRam = DevicePerformanceManager.isHighRamTier
         webViewPool.forEach { (tabId, webView) ->
             if (tabId == activeTabId) {
                 webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
-                webView.settings.offscreenPreRaster = isHighRam
             } else {
-                webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_WAIVED, true)
-                webView.settings.offscreenPreRaster = false
+                webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
             }
-        }
-    }
-
-    /**
-     * Pre-warms 1 hidden spare WebView on the High-RAM tier during idle cycles.
-     */
-    private fun schedulePrewarmSpare(context: Context, factory: (Context) -> WebView) {
-        if (!DevicePerformanceManager.isHighRamTier || spareWebView != null || isPrewarmingScheduled) {
-            return
-        }
-        isPrewarmingScheduled = true
-        Looper.myQueue().addIdleHandler {
-            isPrewarmingScheduled = false
-            if (spareWebView == null && DevicePerformanceManager.isHighRamTier) {
-                try {
-                    spareWebView = factory(context).apply {
-                        setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_WAIVED, true)
-                        settings.offscreenPreRaster = false
-                    }
-                } catch (_: Exception) {}
-            }
-            false
         }
     }
 }
