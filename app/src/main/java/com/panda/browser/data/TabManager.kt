@@ -14,7 +14,7 @@ import org.json.JSONObject
  * Manages the multi-tab state, tab switching, and WebView lifecycle pool.
  * Implements silent automatic LRU tab freezing and spare pre-warming based on DevicePerformanceManager.
  */
-class TabManager(initialHomeUrl: String = "https://www.google.com") {
+class TabManager(initialHomeUrl: String = "panda://home") {
 
     var defaultHomeUrl: String = initialHomeUrl
 
@@ -303,12 +303,20 @@ class TabManager(initialHomeUrl: String = "https://www.google.com") {
     }
 
     fun restoreTabsState(context: Context, settings: BrowserSettings) {
+        defaultHomeUrl = settings.getEffectiveHomeUrl()
         val prefs = context.getSharedPreferences("panda_tabs_state", Context.MODE_PRIVATE)
         val savedJson = prefs.getString("saved_tabs", null)
         val savedActiveId = prefs.getString("active_tab_id", null)
 
         if (settings.startupBehavior == "OPEN_NEW_TAB" && settings.newTabStartupInstance == "FRESH_INSTANCE") {
             // User requested a completely fresh instance on startup
+            if (tabs.isNotEmpty()) {
+                tabs[0] = tabs[0].copy(
+                    url = defaultHomeUrl,
+                    title = if (defaultHomeUrl == "panda://home") "Panda Home" else "New Tab",
+                    loadProgress = if (defaultHomeUrl == "panda://home") 100 else 15
+                )
+            }
             return
         }
 
@@ -346,6 +354,15 @@ class TabManager(initialHomeUrl: String = "https://www.google.com") {
                     return
                 }
             } catch (_: Exception) {}
+        }
+
+        // Fresh install / first run: initialize initial tab with defaultHomeUrl
+        if (tabs.isNotEmpty()) {
+            tabs[0] = tabs[0].copy(
+                url = defaultHomeUrl,
+                title = if (defaultHomeUrl == "panda://home") "Panda Home" else "New Tab",
+                loadProgress = if (defaultHomeUrl == "panda://home") 100 else 15
+            )
         }
     }
 

@@ -51,7 +51,7 @@ class BrowserSettings {
         addAll(SearchEngine.defaultList)
     }
 
-    var selectedSearchEngine by mutableStateOf(SearchEngine.Google)
+    var selectedSearchEngine by mutableStateOf(SearchEngine.DuckDuckGo)
 
     var isDesktopSite by mutableStateOf(false)
 
@@ -182,8 +182,8 @@ class BrowserSettings {
     val pandaHomeSettings = PandaHomeSettings()
 
     // Home URL configuration: "PANDA_HOME", "SEARCH_ENGINE", or "CUSTOM"
-    var homeUrlType by mutableStateOf("SEARCH_ENGINE")
-    var customHomeUrl by mutableStateOf("https://www.google.com")
+    var homeUrlType by mutableStateOf("PANDA_HOME")
+    var customHomeUrl by mutableStateOf("https://duckduckgo.com")
 
     fun getEffectiveHomeUrl(): String {
         return when (homeUrlType) {
@@ -458,7 +458,10 @@ class BrowserSettings {
         pandaHomeSettings.manualWallpaperIndex = prefs.getInt("home_manual_wallpaper_index", pandaHomeSettings.manualWallpaperIndex)
         pandaHomeSettings.manualQuoteIndex = prefs.getInt("home_manual_quote_index", pandaHomeSettings.manualQuoteIndex)
         pandaHomeSettings.newTabRotationCount = prefs.getInt("home_new_tab_rotation", pandaHomeSettings.newTabRotationCount)
-        pandaHomeSettings.weatherLocation = prefs.getString("home_weather_location", pandaHomeSettings.weatherLocation) ?: pandaHomeSettings.weatherLocation
+        val savedLocation = prefs.getString("home_weather_location", null)
+        if (!savedLocation.isNullOrBlank() && savedLocation != "Current Location") {
+            pandaHomeSettings.weatherLocation = savedLocation
+        }
         pandaHomeSettings.weatherSource = prefs.getString("home_weather_source", pandaHomeSettings.weatherSource) ?: pandaHomeSettings.weatherSource
 
         // Quicklinks

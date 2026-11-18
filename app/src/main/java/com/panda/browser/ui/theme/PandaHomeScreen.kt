@@ -75,15 +75,26 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.panda.browser.data.BrowserSettings
 import com.panda.browser.data.QuickLinkItem
 import com.panda.browser.util.HapticsManager
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.provider.Settings
+import android.widget.Toast
+import androidx.core.content.ContextCompat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -138,6 +149,21 @@ fun PandaHomeScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var showAddLinkDialog by remember { mutableStateOf(false) }
+    var showLocationNoticeDialog by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+
+    // Automatic periodic wallpaper auto-rotation (Optimization & Fix for Bug 2)
+    LaunchedEffect(homeSettings.updateFrequency) {
+        if (homeSettings.updateFrequency == "EVERY_NEW_TAB") {
+            homeSettings.autoRotateWallpaper(context)
+        }
+        while (true) {
+            delay(60_000)
+            if (homeSettings.updateFrequency == "EVERY_NEW_TAB") {
+                homeSettings.autoRotateWallpaper(context)
+            }
+        }
+    }
 
     // Speculative DNS pre-warming during search bar typing (Optimization #7)
     LaunchedEffect(searchQuery) {
@@ -181,7 +207,11 @@ fun PandaHomeScreen(
             val blurDp = homeSettings.backgroundBlurDp.coerceAtLeast(0f)
             Box(modifier = Modifier.fillMaxSize()) {
                 AsyncImage(
-                    model = homeSettings.getEffectiveWallpaperUrl(currentHourKey, currentDayKey),
+                    model = ImageRequest.Builder(context)
+                        .data(homeSettings.getEffectiveWallpaperUrl(currentHourKey, currentDayKey))
+                        .crossfade(true)
+                        .crossfade(600)
+                        .build(),
                     contentDescription = "Background Wallpaper",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -244,8 +274,33 @@ fun PandaHomeScreen(
                 if (homeSettings.showWeather) {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
-                        color = Color.Black.copy(alpha = 0.30f),
-                        modifier = Modifier.padding(bottom = 6.dp)
+                        color = Color.Black.copy(alpha = 0.35f),
+                        modifier = Modifier
+                            .padding(bottom = 6.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable {
+                                HapticsManager.performTap(context, browserSettings.hapticIntensity)
+                                val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+                                val isLocOn = lm?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true ||
+                                              lm?.isProviderEnabled(LocationManager.NETWORK_PROVIDER) == true
+                                val hasPerm = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                ) == PackageManager.PERMISSION_GRANTED ||
+                                ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.ACCESS_FINE_LOCATION
+                                ) == PackageManager.PERMISSION_GRANTED
+
+                                if (!isLocOn || !hasPerm) {
+                                    showLocationNoticeDialog = true
+                                } else {
+                                    Toast.makeText(context, "Updating weather for ${homeSettings.weatherLocation}...", Toast.LENGTH_SHORT).show()
+                                    coroutineScope.launch {
+                                        homeSettings.detectApproximateLocation(context, showFeedback = true)
+                                    }
+                                }
+                            }
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -545,6 +600,51 @@ fun PandaHomeScreen(
             dismissButton = {
                 TextButton(onClick = { showAddLinkDialog = false }) {
                     Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Notice dialog when location is turned off or not permitted
+    if (showLocationNoticeDialog) {
+        AlertDialog(
+            onDismissRequest = { showLocationNoticeDialog = false },
+            title = {
+                Text(
+                    text = "Turn On Location for Weather",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Device location is currently turned off or not permitted.\n\nTo auto-detect your local city and weather, please turn on Location in Android settings, or enter your city manually in Panda Home settings.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLocationNoticeDialog = false
+                        try {
+                            val intent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                        } catch (_: Exception) {}
+                    }
+                ) {
+                    Text("Open Settings")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showLocationNoticeDialog = false
+                        onOpenCustomizationSettings()
+                    }
+                ) {
+                    Text("Set City Manually")
                 }
             }
         )

@@ -1,9 +1,13 @@
 package com.panda.browser.data
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
+import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -75,15 +79,22 @@ class PandaHomeSettings {
         "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80"
     )
 
+    fun autoRotateWallpaper(context: Context? = null) {
+        wallpaperIndex = (wallpaperIndex + 1) % curatedWallpapers.size
+        newTabRotationCount = wallpaperIndex
+        unsplashImageUrl = curatedWallpapers[wallpaperIndex]
+        context?.let { ctx ->
+            val prefs = ctx.getSharedPreferences("panda_browser_settings", Context.MODE_PRIVATE)
+            prefs.edit()
+                .putInt("home_wallpaper_index", wallpaperIndex)
+                .putInt("home_new_tab_rotation", newTabRotationCount)
+                .apply()
+        }
+    }
+
     fun onNewTabOpened(context: Context? = null) {
         if (updateFrequency == "EVERY_NEW_TAB") {
-            newTabRotationCount = (newTabRotationCount + 1) % 100_000
-            wallpaperIndex = newTabRotationCount % curatedWallpapers.size
-            unsplashImageUrl = curatedWallpapers[wallpaperIndex]
-            context?.let { ctx ->
-                val prefs = ctx.getSharedPreferences("panda_browser_settings", Context.MODE_PRIVATE)
-                prefs.edit().putInt("home_new_tab_rotation", newTabRotationCount).commit()
-            }
+            autoRotateWallpaper(context)
         }
     }
 
@@ -107,7 +118,7 @@ class PandaHomeSettings {
                 kotlin.math.abs(manualWallpaperIndex) % curatedWallpapers.size
             }
             else -> { // "EVERY_NEW_TAB"
-                kotlin.math.abs(newTabRotationCount) % curatedWallpapers.size
+                kotlin.math.abs(wallpaperIndex) % curatedWallpapers.size
             }
         }
         return curatedWallpapers[index]
@@ -115,20 +126,18 @@ class PandaHomeSettings {
 
     fun refreshWallpaper(context: Context? = null) {
         if (updateFrequency == "EVERY_NEW_TAB") {
-            newTabRotationCount = (newTabRotationCount + 1) % 100_000
-            wallpaperIndex = newTabRotationCount % curatedWallpapers.size
+            autoRotateWallpaper(context)
         } else {
             manualWallpaperIndex = (manualWallpaperIndex + 1) % curatedWallpapers.size
             wallpaperIndex = manualWallpaperIndex
-        }
-        unsplashImageUrl = curatedWallpapers[wallpaperIndex]
-        context?.let { ctx ->
-            val prefs = ctx.getSharedPreferences("panda_browser_settings", Context.MODE_PRIVATE)
-            prefs.edit()
-                .putInt("home_new_tab_rotation", newTabRotationCount)
-                .putInt("home_manual_wallpaper_index", manualWallpaperIndex)
-                .putInt("home_wallpaper_index", wallpaperIndex)
-                .commit()
+            unsplashImageUrl = curatedWallpapers[wallpaperIndex]
+            context?.let { ctx ->
+                val prefs = ctx.getSharedPreferences("panda_browser_settings", Context.MODE_PRIVATE)
+                prefs.edit()
+                    .putInt("home_manual_wallpaper_index", manualWallpaperIndex)
+                    .putInt("home_wallpaper_index", wallpaperIndex)
+                    .apply()
+            }
         }
     }
 
@@ -331,19 +340,58 @@ class PandaHomeSettings {
 
     /**
      * Detects approximate location using device LocationManager and updates weather.
-     * If device GPS is not cached yet, seamlessly falls back to IP Geolocation so that
-     * the actual user city is ALWAYS resolved instead of generic placeholders.
+     * Checks if location permission is granted and device location (GPS/Network) is enabled.
+     * If location is disabled or permission denied, does NOT guess via random cellular IP.
+     * Instead, alerts user to turn on location or set city manually in settings.
      */
-    suspend fun detectApproximateLocation(context: Context) {
+    suspend fun detectApproximateLocation(context: Context, showFeedback: Boolean = true): Boolean {
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        val hasPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED ||
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        val isGpsEnabled = lm?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true
+        val isNetworkEnabled = lm?.isProviderEnabled(LocationManager.NETWORK_PROVIDER) == true
+
+        if (!hasPermission) {
+            if (showFeedback) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        "Location permission is required to auto-detect weather. Please grant permission or set your city manually in settings.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            return false
+        }
+
+        if (!isGpsEnabled && !isNetworkEnabled) {
+            if (showFeedback) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        "Device location is turned off. Please turn on Location in your phone settings to auto-detect weather.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            return false
+        }
+
         isWeatherLoading = true
-        withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             try {
                 var detectedCity: String? = null
                 var detectedLat: Double? = null
                 var detectedLon: Double? = null
 
                 // 1. Try hardware/network LocationManager
-                val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
                 var loc: Location? = null
                 if (lm != null) {
                     try {
@@ -357,7 +405,7 @@ class PandaHomeSettings {
                     detectedLat = loc.latitude
                     detectedLon = loc.longitude
 
-                    // Reverse geocode city name via Android Geocoder
+                    // Reverse geocode real city name via Android Geocoder
                     try {
                         val geocoder = Geocoder(context, Locale.getDefault())
                         val addresses = geocoder.getFromLocation(loc.latitude, loc.longitude, 1)
@@ -386,37 +434,28 @@ class PandaHomeSettings {
                     }
                 }
 
-                // 2. If GPS/network coordinates or city are missing, fallback to IP Geolocation
-                if (detectedLat == null || detectedLon == null || detectedCity.isNullOrBlank()) {
-                    try {
-                        val ipJson = httpGet("https://ipapi.co/json/") ?: httpGet("http://ip-api.com/json/")
-                        if (ipJson != null) {
-                            val ipObj = JSONObject(ipJson)
-                            if (detectedCity.isNullOrBlank()) {
-                                val c = ipObj.optString("city", "").ifBlank {
-                                    ipObj.optString("region", "").ifBlank {
-                                        ipObj.optString("regionName", "")
-                                    }
-                                }
-                                if (c.isNotBlank()) detectedCity = c
-                            }
-                            if (detectedLat == null) {
-                                detectedLat = ipObj.optDouble("latitude", Double.NaN).takeIf { !it.isNaN() }
-                                    ?: ipObj.optDouble("lat", Double.NaN).takeIf { !it.isNaN() }
-                            }
-                            if (detectedLon == null) {
-                                detectedLon = ipObj.optDouble("longitude", Double.NaN).takeIf { !it.isNaN() }
-                                    ?: ipObj.optDouble("lon", Double.NaN).takeIf { !it.isNaN() }
-                            }
+                // If GPS/network coordinates or city are missing, do NOT guess via cellular IP
+                if (detectedCity.isNullOrBlank() && (detectedLat == null || detectedLon == null)) {
+                    if (showFeedback) {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(
+                                context,
+                                "Could not get current location coordinates. Please turn on Location or set city manually.",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
-                    } catch (_: Exception) {}
+                    }
+                    return@withContext false
                 }
 
-                val finalCity = detectedCity ?: "Current Location"
+                val finalCity = detectedCity?.trim().takeIf { !it.isNullOrBlank() && it != "Current Location" }
+                    ?: weatherLocation.takeIf { it != "Current Location" }
+                    ?: "New York"
 
                 if (weatherSource == "wttr.in") {
                     fetchWttrWeather(finalCity)
-                    return@withContext
+                    saveWeatherLocation(context, finalCity)
+                    return@withContext true
                 }
 
                 if (detectedLat != null && detectedLon != null) {
@@ -436,29 +475,35 @@ class PandaHomeSettings {
                                 weatherCondition = condition
                                 weatherIcon = icon
                             }
-                            return@withContext
+                            saveWeatherLocation(context, finalCity)
+                            return@withContext true
                         }
                     }
                 }
 
                 if (detectedCity != null) {
                     fetchWeatherForCity(detectedCity)
-                    return@withContext
+                    saveWeatherLocation(context, detectedCity)
+                    return@withContext true
                 }
 
-                // Fallback
-                withContext(Dispatchers.Main) {
-                    weatherLocation = finalCity
-                    weatherTemperature = "23°C"
-                    weatherCondition = "Partly Cloudy"
-                    weatherIcon = "⛅"
-                }
+                false
             } catch (_: Exception) {
+                false
             } finally {
                 withContext(Dispatchers.Main) {
                     isWeatherLoading = false
                 }
             }
+        }
+    }
+
+    fun saveWeatherLocation(context: Context, city: String) {
+        if (city.isNotBlank() && city != "Current Location") {
+            try {
+                val prefs = context.getSharedPreferences("panda_browser_settings", Context.MODE_PRIVATE)
+                prefs.edit().putString("home_weather_location", city).apply()
+            } catch (_: Exception) {}
         }
     }
 

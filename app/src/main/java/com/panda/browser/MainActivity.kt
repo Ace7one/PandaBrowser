@@ -124,6 +124,12 @@ class MainActivity : ComponentActivity() {
                             onSelectCustomHome = {
                                 browserSettings.homeUrlType = "PANDA_HOME"
                                 browserSettings.saveToPreferences(applicationContext)
+                                currentTabManager.defaultHomeUrl = "panda://home"
+                                currentTabManager.activeTab?.let { tab ->
+                                    currentTabManager.updateTab(tab.id) {
+                                        it.copy(url = "panda://home", title = "Panda Home", loadProgress = 100)
+                                    }
+                                }
                                 prefs.edit()
                                     .putBoolean("has_completed_onboarding", true)
                                     .remove("home_url_type")
@@ -134,6 +140,13 @@ class MainActivity : ComponentActivity() {
                             onSelectDirectBrowsing = {
                                 browserSettings.homeUrlType = "SEARCH_ENGINE"
                                 browserSettings.saveToPreferences(applicationContext)
+                                val searchUrl = browserSettings.selectedSearchEngine.buildSearchUrl("")
+                                currentTabManager.defaultHomeUrl = searchUrl
+                                currentTabManager.activeTab?.let { tab ->
+                                    currentTabManager.updateTab(tab.id) {
+                                        it.copy(url = searchUrl, title = browserSettings.selectedSearchEngine.name, loadProgress = 15)
+                                    }
+                                }
                                 prefs.edit()
                                     .putBoolean("has_completed_onboarding", true)
                                     .remove("home_url_type")

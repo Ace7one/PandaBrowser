@@ -775,25 +775,21 @@ fun BrowserScreen(
             }
         }
 
-            // 2. Floating Bottom Pill Toolbar (GPU-Translated TranslationY - Optimization #1)
-            val toolbarTranslationY by animateFloatAsState(
-                targetValue = if (isToolbarCollapsed && !isEditingAddress) 350f else 0f,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
-                label = "ToolbarTranslationY"
+            // 2. Floating Bottom Pill Toolbar (Shrinks on scroll with liquid smooth spring physics)
+            val pillPaddingHorizontal by animateDpAsState(
+                targetValue = if (isToolbarCollapsed && !isEditingAddress) 48.dp else 14.dp,
+                animationSpec = spring(stiffness = Spring.StiffnessLow, dampingRatio = Spring.DampingRatioMediumBouncy),
+                label = "PillPadding"
             )
-
-
 
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .imePadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .padding(horizontal = pillPaddingHorizontal, vertical = 10.dp)
                     .fillMaxWidth()
-                    .graphicsLayer {
-                        translationY = toolbarTranslationY
-                    },
+                    .animateContentSize(spring(stiffness = Spring.StiffnessLow, dampingRatio = Spring.DampingRatioNoBouncy)),
                 shape = RoundedCornerShape(32.dp),
                 tonalElevation = 2.dp,
                 shadowElevation = 0.dp,
@@ -978,14 +974,19 @@ fun BrowserScreen(
                         }
                     }
 
-                    // Bottom Customizable Toolbar: Fixed row layout sliding on GPU
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
+                    // Bottom Customizable Toolbar: Collapses on scroll, expands when scrolling up or focused
+                    AnimatedVisibility(
+                        visible = !isToolbarCollapsed || isEditingAddress,
+                        enter = fadeIn(spring(stiffness = Spring.StiffnessLow)),
+                        exit = fadeOut(spring(stiffness = Spring.StiffnessLow))
                     ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             browserSettings.toolbarActions.forEach { action ->
                                 when (action) {
                                     ToolbarAction.HOME -> {
@@ -1246,6 +1247,7 @@ fun BrowserScreen(
                         }
                     }
                 }
+            }
 
             // Floating Find on Page Search Bar
             AnimatedVisibility(
