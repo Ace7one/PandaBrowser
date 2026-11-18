@@ -53,7 +53,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.zIndex
@@ -98,9 +102,29 @@ fun PandaHomeScreen(
     val homeSettings = browserSettings.pandaHomeSettings
     val focusManager = LocalFocusManager.current
 
+    // Rotation state for the settings cogwheel
+    var isCogRotating by remember { mutableStateOf(false) }
+    val cogRotation by animateFloatAsState(
+        targetValue = if (isCogRotating) 90f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "HomeCogRotation"
+    )
+
     // Live clock and date state
     var currentTimeString by remember { mutableStateOf("") }
     var currentDateString by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        homeSettings.onNewTabOpened()
+    }
+
+    val currentHourKey = remember(currentTimeString) {
+        val cal = java.util.Calendar.getInstance()
+        (cal.get(java.util.Calendar.DAY_OF_YEAR) * 24) + cal.get(java.util.Calendar.HOUR_OF_DAY)
+    }
+    val currentDayKey = remember(currentDateString) {
+        java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR)
+    }
 
     LaunchedEffect(homeSettings.use12HourClock) {
         val timePattern = if (homeSettings.use12HourClock) "hh:mm a" else "HH:mm"
@@ -143,7 +167,7 @@ fun PandaHomeScreen(
             val blurDp = homeSettings.backgroundBlurDp.coerceAtLeast(0f)
             Box(modifier = Modifier.fillMaxSize()) {
                 AsyncImage(
-                    model = homeSettings.getEffectiveWallpaperUrl(),
+                    model = homeSettings.getEffectiveWallpaperUrl(currentHourKey, currentDayKey),
                     contentDescription = "Background Wallpaper",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -223,6 +247,11 @@ fun PandaHomeScreen(
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Medium,
                                 color = Color.White.copy(alpha = 0.92f)
+                            )
+                            Text(
+                                text = "• ${homeSettings.weatherSource}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.65f)
                             )
                         }
                     }
@@ -385,7 +414,7 @@ fun PandaHomeScreen(
 
             // Bottom Block: Daily Quotes Line
             if (homeSettings.showQuotes) {
-                val (quoteText, quoteAuthor) = remember { homeSettings.getTodayQuote() }
+                val (quoteText, quoteAuthor) = homeSettings.getTodayQuote(currentHourKey, currentDayKey)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
@@ -436,6 +465,7 @@ fun PandaHomeScreen(
                     .size(44.dp)
                     .clip(CircleShape)
                     .clickable {
+                        isCogRotating = !isCogRotating
                         HapticsManager.performTap(context, browserSettings.hapticIntensity)
                         onOpenCustomizationSettings()
                     }
@@ -445,7 +475,9 @@ fun PandaHomeScreen(
                         imageVector = Icons.Rounded.Settings,
                         contentDescription = "Panda Home Settings",
                         tint = Color.White.copy(alpha = 0.92f),
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier
+                            .size(22.dp)
+                            .rotate(cogRotation)
                     )
                 }
             }

@@ -21,18 +21,24 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.panda.browser.data.BrowserSettings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +63,7 @@ import java.util.Locale
 fun HistorySheet(
     visible: Boolean,
     dbHelper: BrowserDatabaseHelper,
+    settings: BrowserSettings? = null,
     onNavigate: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -65,6 +72,7 @@ fun HistorySheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val historyList = remember { mutableStateListOf<HistoryItem>() }
     var searchQuery by remember { mutableStateOf("") }
+    var showClearHistoryConfirmDialog by remember { mutableStateOf(false) }
 
     fun refresh() {
         historyList.clear()
@@ -131,8 +139,7 @@ fun HistorySheet(
                 Row {
                     if (historyList.isNotEmpty()) {
                         IconButton(onClick = {
-                            dbHelper.clearHistory()
-                            refresh()
+                            showClearHistoryConfirmDialog = true
                         }) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteSweep,
@@ -146,6 +153,43 @@ fun HistorySheet(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "Close",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            if (settings != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Keep Browsing History",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (settings.keepBrowsingHistory) "Saving visited websites" else "Never keep history (Incognito style)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.keepBrowsingHistory,
+                            onCheckedChange = {
+                                settings.keepBrowsingHistory = it
+                            }
                         )
                     }
                 }
@@ -263,5 +307,42 @@ fun HistorySheet(
                 }
             }
         }
+    }
+
+    if (showClearHistoryConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryConfirmDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteSweep,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = {
+                Text("Clear Browsing History?", fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text("This will permanently erase all recorded browsing history. Your bookmarks, cookies, and downloaded files will not be affected.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        dbHelper.clearHistory()
+                        refresh()
+                        showClearHistoryConfirmDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Clear All History")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryConfirmDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+            shape = RoundedCornerShape(24.dp)
+        )
     }
 }

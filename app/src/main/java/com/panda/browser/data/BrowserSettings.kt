@@ -98,6 +98,13 @@ class BrowserSettings {
     var tabDoubleTapToNewTab by mutableStateOf(true)
     var tabSwipeToSwitchTabs by mutableStateOf(true)
 
+    // Startup Behavior: "REMEMBER_LAST_TABS" (Default) vs "OPEN_NEW_TAB"
+    var startupBehavior by mutableStateOf("REMEMBER_LAST_TABS") // "REMEMBER_LAST_TABS" or "OPEN_NEW_TAB"
+    var newTabStartupInstance by mutableStateOf("KEEP_EXISTING_TABS") // "KEEP_EXISTING_TABS" (Default) or "FRESH_INSTANCE"
+
+    // History Retention Setting: "KEEP_HISTORY" (Default) vs "NEVER_KEEP_HISTORY"
+    var keepBrowsingHistory by mutableStateOf(true)
+
     // Privacy & Security: Tracking Prevention level (BASIC, BALANCED [default], STRICT)
     var trackingPreventionLevel by mutableStateOf(TrackingPreventionLevel.BALANCED)
 
@@ -284,28 +291,61 @@ class BrowserSettings {
     fun loadFromPreferences(context: Context) {
         val prefs = context.getSharedPreferences("panda_browser_settings", Context.MODE_PRIVATE)
 
-        // Custom search engines
-        val customEnginesJson = prefs.getString("custom_search_engines", null)
-        if (!customEnginesJson.isNullOrBlank()) {
+        // All search engines persistence (default + custom)
+        val allEnginesJson = prefs.getString("all_search_engines", null)
+        if (!allEnginesJson.isNullOrBlank()) {
             try {
-                val array = JSONArray(customEnginesJson)
-                for (i in 0 until array.length()) {
-                    val obj = array.getJSONObject(i)
-                    val id = obj.getString("id")
-                    val name = obj.getString("name")
-                    val url = obj.getString("url")
-                    if (searchEngines.none { it.id == id }) {
-                        searchEngines.add(SearchEngine(id = id, name = name, queryUrlTemplate = url, isCustom = true))
+                val array = JSONArray(allEnginesJson)
+                if (array.length() > 0) {
+                    searchEngines.clear()
+                    for (i in 0 until array.length()) {
+                        val obj = array.getJSONObject(i)
+                        val id = obj.getString("id")
+                        if (id == "ecosia") continue // Ecosia removed in v1.0.3
+                        searchEngines.add(
+                            SearchEngine(
+                                id = id,
+                                name = obj.getString("name"),
+                                queryUrlTemplate = obj.getString("url"),
+                                isCustom = obj.optBoolean("is_custom", false)
+                            )
+                        )
+                    }
+                    if (searchEngines.none { it.id == SearchEngine.Bing.id }) {
+                        searchEngines.add(SearchEngine.Bing)
+                    }
+                    if (searchEngines.none { it.id == SearchEngine.Startpage.id }) {
+                        searchEngines.add(SearchEngine.Startpage)
                     }
                 }
             } catch (_: Exception) {}
+        } else {
+            // Fallback for legacy custom_search_engines
+            val customEnginesJson = prefs.getString("custom_search_engines", null)
+            if (!customEnginesJson.isNullOrBlank()) {
+                try {
+                    val array = JSONArray(customEnginesJson)
+                    for (i in 0 until array.length()) {
+                        val obj = array.getJSONObject(i)
+                        val id = obj.getString("id")
+                        if (id == "ecosia") continue
+                        val name = obj.getString("name")
+                        val url = obj.getString("url")
+                        if (searchEngines.none { it.id == id }) {
+                            searchEngines.add(SearchEngine(id = id, name = name, queryUrlTemplate = url, isCustom = true))
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
         }
 
         // Selected search engine
         val savedEngineId = prefs.getString("selected_search_engine_id", null)
-        if (savedEngineId != null) {
+        if (savedEngineId != null && savedEngineId != "ecosia") {
             val engine = searchEngines.find { it.id == savedEngineId }
             if (engine != null) selectedSearchEngine = engine
+        } else {
+            selectedSearchEngine = searchEngines.firstOrNull() ?: SearchEngine.DuckDuckGo
         }
 
         // Theme & Appearance
@@ -333,6 +373,9 @@ class BrowserSettings {
         autoFreezeBackgroundTabs = prefs.getBoolean("auto_freeze_background_tabs", autoFreezeBackgroundTabs)
         tabDoubleTapToNewTab = prefs.getBoolean("tab_double_tap_to_new_tab", tabDoubleTapToNewTab)
         tabSwipeToSwitchTabs = prefs.getBoolean("tab_swipe_to_switch_tabs", tabSwipeToSwitchTabs)
+        startupBehavior = prefs.getString("startup_behavior", startupBehavior) ?: startupBehavior
+        newTabStartupInstance = prefs.getString("new_tab_startup_instance", newTabStartupInstance) ?: newTabStartupInstance
+        keepBrowsingHistory = prefs.getBoolean("keep_browsing_history", keepBrowsingHistory)
 
         // Privacy & Security
         val trackingName = prefs.getString("tracking_prevention_level", null)
@@ -432,6 +475,8 @@ class BrowserSettings {
         pandaHomeSettings.backgroundBlurDp = prefs.getFloat("home_background_blur_dp", pandaHomeSettings.backgroundBlurDp)
         pandaHomeSettings.customWallpaperUrl = prefs.getString("home_custom_wallpaper_url", pandaHomeSettings.customWallpaperUrl) ?: pandaHomeSettings.customWallpaperUrl
         pandaHomeSettings.wallpaperIndex = prefs.getInt("home_wallpaper_index", pandaHomeSettings.wallpaperIndex)
+        pandaHomeSettings.weatherLocation = prefs.getString("home_weather_location", pandaHomeSettings.weatherLocation) ?: pandaHomeSettings.weatherLocation
+        pandaHomeSettings.weatherSource = prefs.getString("home_weather_source", pandaHomeSettings.weatherSource) ?: pandaHomeSettings.weatherSource
 
         // Quicklinks
         val quickLinksJson = prefs.getString("home_quicklinks", null)
@@ -460,7 +505,20 @@ class BrowserSettings {
     fun saveToPreferences(context: Context) {
         val prefs = context.getSharedPreferences("panda_browser_settings", Context.MODE_PRIVATE)
         prefs.edit().apply {
-            // Custom search engines
+            // Save ALL search engines (default + custom) so removals and additions persist
+            val allEnginesArray = JSONArray()
+            for (e in searchEngines) {
+                val obj = JSONObject().apply {
+                    put("id", e.id)
+                    put("name", e.name)
+                    put("url", e.queryUrlTemplate)
+                    put("is_custom", e.isCustom)
+                }
+                allEnginesArray.put(obj)
+            }
+            putString("all_search_engines", allEnginesArray.toString())
+
+            // Custom search engines (legacy support)
             val customEngines = searchEngines.filter { it.isCustom }
             if (customEngines.isNotEmpty()) {
                 val array = JSONArray()
@@ -488,6 +546,15 @@ class BrowserSettings {
 
             putString("haptic_intensity", hapticIntensity.name)
             putString("animation_speed", animationSpeed.name)
+
+            putBoolean("swipe_to_close_tabs", swipeToCloseTabs)
+            putString("close_all_tabs_action", closeAllTabsAction)
+            putBoolean("auto_freeze_background_tabs", autoFreezeBackgroundTabs)
+            putBoolean("tab_double_tap_to_new_tab", tabDoubleTapToNewTab)
+            putBoolean("tab_swipe_to_switch_tabs", tabSwipeToSwitchTabs)
+            putString("startup_behavior", startupBehavior)
+            putString("new_tab_startup_instance", newTabStartupInstance)
+            putBoolean("keep_browsing_history", keepBrowsingHistory)
 
             putBoolean("swipe_to_close_tabs", swipeToCloseTabs)
             putString("close_all_tabs_action", closeAllTabsAction)
@@ -565,6 +632,8 @@ class BrowserSettings {
             putFloat("home_background_blur_dp", pandaHomeSettings.backgroundBlurDp)
             putString("home_custom_wallpaper_url", pandaHomeSettings.customWallpaperUrl)
             putInt("home_wallpaper_index", pandaHomeSettings.wallpaperIndex)
+            putString("home_weather_location", pandaHomeSettings.weatherLocation)
+            putString("home_weather_source", pandaHomeSettings.weatherSource)
 
             // Quicklinks
             val qlArray = JSONArray()

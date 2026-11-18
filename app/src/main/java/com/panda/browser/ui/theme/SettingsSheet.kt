@@ -35,6 +35,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -44,15 +46,21 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tab
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import com.panda.browser.data.SettingsBackupManager
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -157,6 +165,81 @@ fun SettingsSheet(
     var infoDialogTitle by remember { mutableStateOf<String?>(null) }
     var infoDialogMessage by remember { mutableStateOf<String?>(null) }
 
+    // Backup & Restore states
+    var showExportDialog by remember { mutableStateOf(false) }
+    var exportIncludeGeneral by remember { mutableStateOf(true) }
+    var exportIncludeHome by remember { mutableStateOf(true) }
+    var exportIncludeEngines by remember { mutableStateOf(true) }
+    var exportIncludeSiteSettings by remember { mutableStateOf(true) }
+    var exportIncludeBookmarks by remember { mutableStateOf(false) }
+    var exportProtectWithPassword by remember { mutableStateOf(false) }
+    var exportPassword by remember { mutableStateOf("") }
+    var showExportPassword by remember { mutableStateOf(false) }
+
+    var pendingEncryptedBackupContent by remember { mutableStateOf<String?>(null) }
+    var showImportPasswordDialog by remember { mutableStateOf(false) }
+    var importPassword by remember { mutableStateOf("") }
+    var showImportPassword by remember { mutableStateOf(false) }
+    var importPasswordError by remember { mutableStateOf<String?>(null) }
+    var backupStatusMessage by remember { mutableStateOf<String?>(null) }
+
+    val createDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val options = SettingsBackupManager.ExportOptions(
+                    includeGeneral = exportIncludeGeneral,
+                    includeHome = exportIncludeHome,
+                    includeSearchEngines = exportIncludeEngines,
+                    includeSiteSettings = exportIncludeSiteSettings,
+                    includeBookmarks = exportIncludeBookmarks,
+                    password = if (exportProtectWithPassword) exportPassword.trim() else ""
+                )
+                val jsonPayload = SettingsBackupManager.exportSettingsToJson(context, settings, options)
+                context.contentResolver.openOutputStream(uri)?.use { os ->
+                    os.write(jsonPayload.toByteArray(Charsets.UTF_8))
+                    os.flush()
+                }
+                backupStatusMessage = "Settings backup exported successfully!"
+            } catch (e: Exception) {
+                backupStatusMessage = "Failed to export backup: ${e.message}"
+            }
+        }
+    }
+
+    val openDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val content = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    stream.bufferedReader(Charsets.UTF_8).readText()
+                } ?: ""
+
+                if (SettingsBackupManager.isEncryptedBackup(content)) {
+                    pendingEncryptedBackupContent = content
+                    importPassword = ""
+                    importPasswordError = null
+                    showImportPasswordDialog = true
+                } else {
+                    val result = SettingsBackupManager.importSettingsFromJson(context, settings, content)
+                    when (result) {
+                        is SettingsBackupManager.ImportResult.Success -> {
+                            backupStatusMessage = "Successfully restored ${result.importedSections.joinToString(", ")}!"
+                        }
+                        is SettingsBackupManager.ImportResult.Error -> {
+                            backupStatusMessage = result.error
+                        }
+                        else -> {}
+                    }
+                }
+            } catch (e: Exception) {
+                backupStatusMessage = "Failed to read backup file: ${e.message}"
+            }
+        }
+    }
+
     val scrollState = rememberScrollState()
 
     var wasAtTop by remember { mutableStateOf(true) }
@@ -186,9 +269,7 @@ fun SettingsSheet(
     }
 
     // Check if PandaBrowser is currently default browser
-    val roleManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
-    } else null
+    val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
 
     // Launcher for system RoleManager dialog
     val defaultBrowserLauncher = rememberLauncherForActivityResult(
@@ -197,7 +278,7 @@ fun SettingsSheet(
         // System default browser choice completed
     }
 
-    val isDefaultBrowser = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && roleManager != null) {
+    val isDefaultBrowser = if (roleManager != null) {
         roleManager.isRoleHeld(RoleManager.ROLE_BROWSER)
     } else {
         try {
@@ -212,7 +293,7 @@ fun SettingsSheet(
     fun requestDefaultBrowser() {
         triggerTapHaptic()
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
+            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
                 val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_BROWSER)
                 defaultBrowserLauncher.launch(intent)
             } else {
@@ -230,7 +311,10 @@ fun SettingsSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            settings.saveToPreferences(context)
+            onDismiss()
+        },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -602,6 +686,17 @@ fun SettingsSheet(
                         onClick = {
                             triggerTapHaptic()
                             isTabSettingsOpen = true
+                        }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                    VerticalNavigationRow(
+                        icon = Icons.Rounded.History,
+                        title = "Browsing History",
+                        subtitle = "View history, clear history, or set never keep history",
+                        onClick = {
+                            triggerTapHaptic()
+                            onHistory()
                         }
                     )
                 }
@@ -1071,7 +1166,51 @@ fun SettingsSheet(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // 6th Major Section: About
+            // 6th Section: Backup & Restore
+            Text(
+                text = "Backup & Restore",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    VerticalNavigationRow(
+                        icon = Icons.AutoMirrored.Rounded.Logout,
+                        title = "Export Settings & Tweaks",
+                        subtitle = "Backup browser preferences and tweaks to a file",
+                        onClick = {
+                            triggerTapHaptic()
+                            showExportDialog = true
+                        }
+                    )
+
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                    VerticalNavigationRow(
+                        icon = Icons.AutoMirrored.Rounded.Login,
+                        title = "Import Settings & Tweaks",
+                        subtitle = "Restore all tweaks from a previously saved backup",
+                        onClick = {
+                            triggerTapHaptic()
+                            openDocumentLauncher.launch(arrayOf("*/*"))
+                        }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // 7th Major Section: About
             Text(
                 text = "About",
                 style = MaterialTheme.typography.titleMedium,
@@ -1120,7 +1259,7 @@ fun SettingsSheet(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Version 1.0.0 • Made by Agnish Chatterjee",
+                                    text = "Version 1.0.3 Alpha • Made by Agnish Chatterjee",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1585,6 +1724,7 @@ fun SettingsSheet(
                                 .bouncyClick(cornerRadius = 12.dp) {
                                     triggerTapHaptic()
                                     settings.selectedSearchEngine = engine
+                                    settings.saveToPreferences(context)
                                     showEngineSelectionDialog = false
                                 }
                                 .padding(vertical = 8.dp, horizontal = 4.dp),
@@ -1601,6 +1741,7 @@ fun SettingsSheet(
                                     onClick = {
                                         triggerTapHaptic()
                                         settings.selectedSearchEngine = engine
+                                        settings.saveToPreferences(context)
                                         showEngineSelectionDialog = false
                                     }
                                 )
@@ -1648,6 +1789,7 @@ fun SettingsSheet(
                                         onClick = {
                                             triggerTapHaptic()
                                             settings.removeSearchEngine(engine.id)
+                                            settings.saveToPreferences(context)
                                         },
                                         modifier = Modifier.size(30.dp)
                                     ) {
@@ -1722,6 +1864,7 @@ fun SettingsSheet(
                                 editEngineName.trim(),
                                 editEngineUrl.trim()
                             )
+                            settings.saveToPreferences(context)
                         }
                         showEditEngineDialog = false
                     }
@@ -1774,6 +1917,7 @@ fun SettingsSheet(
                             .bouncyClick(cornerRadius = 12.dp) {
                                 triggerTapHaptic()
                                 settings.homeUrlType = "PANDA_HOME"
+                                settings.saveToPreferences(context)
                                 showHomeDestinationDialog = false
                             }
                             .padding(vertical = 8.dp),
@@ -1785,6 +1929,7 @@ fun SettingsSheet(
                             onClick = {
                                 triggerTapHaptic()
                                 settings.homeUrlType = "PANDA_HOME"
+                                settings.saveToPreferences(context)
                                 showHomeDestinationDialog = false
                             }
                         )
@@ -1811,6 +1956,7 @@ fun SettingsSheet(
                             .bouncyClick(cornerRadius = 12.dp) {
                                 triggerTapHaptic()
                                 settings.homeUrlType = "SEARCH_ENGINE"
+                                settings.saveToPreferences(context)
                                 showHomeDestinationDialog = false
                             }
                             .padding(vertical = 8.dp),
@@ -1822,6 +1968,7 @@ fun SettingsSheet(
                             onClick = {
                                 triggerTapHaptic()
                                 settings.homeUrlType = "SEARCH_ENGINE"
+                                settings.saveToPreferences(context)
                                 showHomeDestinationDialog = false
                             }
                         )
@@ -1847,6 +1994,7 @@ fun SettingsSheet(
                             .bouncyClick(cornerRadius = 12.dp) {
                                 triggerTapHaptic()
                                 settings.homeUrlType = "CUSTOM"
+                                settings.saveToPreferences(context)
                             }
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1857,6 +2005,7 @@ fun SettingsSheet(
                             onClick = {
                                 triggerTapHaptic()
                                 settings.homeUrlType = "CUSTOM"
+                                settings.saveToPreferences(context)
                             }
                         )
                         Column(modifier = Modifier.weight(1f)) {
@@ -1869,7 +2018,10 @@ fun SettingsSheet(
                             if (settings.homeUrlType == "CUSTOM") {
                                 OutlinedTextField(
                                     value = settings.customHomeUrl,
-                                    onValueChange = { settings.customHomeUrl = it },
+                                    onValueChange = {
+                                        settings.customHomeUrl = it
+                                        settings.saveToPreferences(context)
+                                    },
                                     singleLine = true,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1890,6 +2042,7 @@ fun SettingsSheet(
                         Button(
                             onClick = {
                                 triggerTapHaptic()
+                                settings.saveToPreferences(context)
                                 showHomeDestinationDialog = false
                             },
                             shape = RoundedCornerShape(12.dp)
@@ -1971,6 +2124,7 @@ fun SettingsSheet(
                                 if (engineName.isNotBlank() && engineUrl.isNotBlank()) {
                                     val success = settings.addSearchEngine(engineName, engineUrl)
                                     if (success) {
+                                        settings.saveToPreferences(context)
                                         showAddEngineDialog = false
                                     } else {
                                         isError = true
@@ -2126,6 +2280,299 @@ fun SettingsSheet(
                     }
                 }
             }
+        )
+    }
+
+    // Export Settings Dialog (Plan C)
+    if (showExportDialog) {
+        AlertDialog(
+            onDismissRequest = { showExportDialog = false },
+            icon = {
+                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            },
+            title = {
+                Text("Export Settings & Tweaks", fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    // Privacy guarantee notice
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Privacy Guarantee: No logins, passwords, cookies, autofill credentials, or payment data are ever exported. Only your browser preferences and tweaks are included.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Text(
+                        text = "Choose what to export:",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Category Checkboxes
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { exportIncludeGeneral = !exportIncludeGeneral }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = exportIncludeGeneral, onCheckedChange = { exportIncludeGeneral = it })
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("General Settings & Shields", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { exportIncludeHome = !exportIncludeHome }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = exportIncludeHome, onCheckedChange = { exportIncludeHome = it })
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Panda Home Screen & Layout", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { exportIncludeEngines = !exportIncludeEngines }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = exportIncludeEngines, onCheckedChange = { exportIncludeEngines = it })
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Search Engines (Default & Custom)", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { exportIncludeSiteSettings = !exportIncludeSiteSettings }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = exportIncludeSiteSettings, onCheckedChange = { exportIncludeSiteSettings = it })
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Site Permissions & Exceptions", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { exportIncludeBookmarks = !exportIncludeBookmarks }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = exportIncludeBookmarks, onCheckedChange = { exportIncludeBookmarks = it })
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Bookmarks", style = MaterialTheme.typography.bodyMedium)
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                    // Password protection toggle
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Protect with Password", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Encrypt backup with AES-256", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                        }
+                        Switch(
+                            checked = exportProtectWithPassword,
+                            onCheckedChange = { exportProtectWithPassword = it }
+                        )
+                    }
+
+                    if (exportProtectWithPassword) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = exportPassword,
+                            onValueChange = { exportPassword = it },
+                            label = { Text("Backup Password") },
+                            singleLine = true,
+                            visualTransformation = if (showExportPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(onClick = { showExportPassword = !showExportPassword }) {
+                                    Icon(
+                                        imageVector = if (showExportPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (showExportPassword) "Hide password" else "Show password"
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "⚠️ Remember this password! Panda cannot recover lost backup passwords.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        triggerTapHaptic()
+                        showExportDialog = false
+                        val filename = if (exportProtectWithPassword) "panda_settings_backup.pandasafe" else "panda_settings_backup.pandabackup"
+                        createDocumentLauncher.launch(filename)
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Export File")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExportDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+            shape = RoundedCornerShape(24.dp)
+        )
+    }
+
+    // Import Password Prompt Dialog
+    if (showImportPasswordDialog && pendingEncryptedBackupContent != null) {
+        AlertDialog(
+            onDismissRequest = {
+                showImportPasswordDialog = false
+                pendingEncryptedBackupContent = null
+            },
+            icon = {
+                Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            },
+            title = {
+                Text("Encrypted Backup", fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "This backup is encrypted with AES-256. Enter the password you used during export to decrypt and restore it:",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = importPassword,
+                        onValueChange = {
+                            importPassword = it
+                            importPasswordError = null
+                        },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        isError = importPasswordError != null,
+                        supportingText = {
+                            if (importPasswordError != null) {
+                                Text(importPasswordError!!, color = MaterialTheme.colorScheme.error)
+                            }
+                        },
+                        visualTransformation = if (showImportPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showImportPassword = !showImportPassword }) {
+                                Icon(
+                                    imageVector = if (showImportPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = if (showImportPassword) "Hide password" else "Show password"
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        triggerTapHaptic()
+                        val result = SettingsBackupManager.importSettingsFromJson(
+                            context,
+                            settings,
+                            pendingEncryptedBackupContent!!,
+                            importPassword
+                        )
+                        when (result) {
+                            is SettingsBackupManager.ImportResult.Success -> {
+                                showImportPasswordDialog = false
+                                pendingEncryptedBackupContent = null
+                                backupStatusMessage = "Successfully restored ${result.importedSections.joinToString(", ")}!"
+                            }
+                            is SettingsBackupManager.ImportResult.InvalidPassword -> {
+                                importPasswordError = "Incorrect password. Please try again."
+                            }
+                            is SettingsBackupManager.ImportResult.Error -> {
+                                importPasswordError = result.error
+                            }
+                            else -> {}
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Decrypt & Restore")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showImportPasswordDialog = false
+                    pendingEncryptedBackupContent = null
+                }) {
+                    Text("Cancel")
+                }
+            },
+            shape = RoundedCornerShape(24.dp)
+        )
+    }
+
+    // Status / Alert Dialog for Backup
+    if (backupStatusMessage != null) {
+        AlertDialog(
+            onDismissRequest = { backupStatusMessage = null },
+            icon = {
+                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            },
+            title = {
+                Text("Backup & Restore", fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(backupStatusMessage!!)
+            },
+            confirmButton = {
+                Button(
+                    onClick = { backupStatusMessage = null },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("OK")
+                }
+            },
+            shape = RoundedCornerShape(24.dp)
         )
     }
 }

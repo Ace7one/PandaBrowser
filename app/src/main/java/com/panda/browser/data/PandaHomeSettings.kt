@@ -48,6 +48,7 @@ class PandaHomeSettings {
     var weatherTemperature by mutableStateOf("22°C")
     var weatherCondition by mutableStateOf("Sunny")
     var weatherIcon by mutableStateOf("☀️")
+    var weatherSource by mutableStateOf("Open-Meteo") // "Open-Meteo" or "wttr.in"
     var isWeatherLoading by mutableStateOf(false)
 
     // Customization Sliders
@@ -69,9 +70,39 @@ class PandaHomeSettings {
         "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80"
     )
 
-    fun getEffectiveWallpaperUrl(): String {
+    fun onNewTabOpened() {
+        if (updateFrequency == "EVERY_NEW_TAB") {
+            wallpaperIndex = (wallpaperIndex + 1) % curatedWallpapers.size
+            unsplashImageUrl = curatedWallpapers[wallpaperIndex]
+            val current = manualQuoteIndex ?: 0
+            manualQuoteIndex = (current + 1) % curatedQuotes.size
+        }
+    }
+
+    fun getEffectiveWallpaperUrl(hourKey: Int? = null, dayKey: Int? = null): String {
         val custom = customWallpaperUrl.trim()
-        return if (custom.isNotBlank()) custom else unsplashImageUrl
+        if (custom.isNotBlank()) return custom
+
+        val index = when (updateFrequency) {
+            "HOURLY" -> {
+                val hour = hourKey ?: run {
+                    val cal = Calendar.getInstance()
+                    (cal.get(Calendar.DAY_OF_YEAR) * 24) + cal.get(Calendar.HOUR_OF_DAY)
+                }
+                hour % curatedWallpapers.size
+            }
+            "DAILY" -> {
+                val day = dayKey ?: Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
+                day % curatedWallpapers.size
+            }
+            "MANUAL" -> {
+                wallpaperIndex % curatedWallpapers.size
+            }
+            else -> { // "EVERY_NEW_TAB"
+                wallpaperIndex % curatedWallpapers.size
+            }
+        }
+        return curatedWallpapers[index]
     }
 
     fun refreshWallpaper() {
@@ -120,15 +151,33 @@ class PandaHomeSettings {
     }
 
     /**
-     * Curated minimalist daily quotes rotating deterministically by day of the year or manual refresh.
+     * Curated minimalist daily quotes rotating deterministically by frequency or manual refresh.
      */
-    fun getTodayQuote(): Pair<String, String> {
-        val idx = manualQuoteIndex ?: (Calendar.getInstance().get(Calendar.DAY_OF_YEAR) % curatedQuotes.size)
+    fun getTodayQuote(hourKey: Int? = null, dayKey: Int? = null): Pair<String, String> {
+        val idx = manualQuoteIndex ?: when (updateFrequency) {
+            "HOURLY" -> {
+                val hour = hourKey ?: run {
+                    val cal = Calendar.getInstance()
+                    (cal.get(Calendar.DAY_OF_YEAR) * 24) + cal.get(Calendar.HOUR_OF_DAY)
+                }
+                hour % curatedQuotes.size
+            }
+            "DAILY" -> {
+                val day = dayKey ?: Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
+                day % curatedQuotes.size
+            }
+            "MANUAL" -> {
+                wallpaperIndex % curatedQuotes.size
+            }
+            else -> { // "EVERY_NEW_TAB"
+                wallpaperIndex % curatedQuotes.size
+            }
+        }
         return curatedQuotes[idx % curatedQuotes.size]
     }
 
     /**
-     * Updates weather by geocoding user's specified city/location name using Open-Meteo.
+     * Updates weather by geocoding user's specified city/location name using selected source (Open-Meteo or wttr.in).
      */
     suspend fun fetchWeatherForCity(cityName: String) {
         val cleanName = cityName.trim()
@@ -136,6 +185,12 @@ class PandaHomeSettings {
         isWeatherLoading = true
         withContext(Dispatchers.IO) {
             try {
+                if (weatherSource == "wttr.in") {
+                    fetchWttrWeather(cleanName)
+                    return@withContext
+                }
+
+                // Default Open-Meteo
                 val encodedCity = URLEncoder.encode(cleanName, "UTF-8")
                 val geoUrl = "https://geocoding-api.open-meteo.com/v1/search?name=$encodedCity&count=1&language=en&format=json"
                 val geoJson = httpGet(geoUrl)
@@ -148,7 +203,6 @@ class PandaHomeSettings {
                         val lon = first.getDouble("longitude")
                         val resolvedName = first.optString("name", cleanName)
 
-                        // Now fetch current weather from Open-Meteo
                         val forecastUrl = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current_weather=true"
                         val forecastJson = httpGet(forecastUrl)
                         if (forecastJson != null) {
@@ -189,13 +243,76 @@ class PandaHomeSettings {
         }
     }
 
+    private suspend fun fetchWttrWeather(cityName: String) {
+        val encoded = URLEncoder.encode(cityName, "UTF-8")
+        val wttrUrl = "https://wttr.in/$encoded?format=j1"
+        val jsonStr = httpGet(wttrUrl)
+        if (jsonStr != null) {
+            try {
+                val root = JSONObject(jsonStr)
+                val currentArr = root.optJSONArray("current_condition")
+                val nearestArr = root.optJSONArray("nearest_area")
+                if (currentArr != null && currentArr.length() > 0) {
+                    val curr = currentArr.getJSONObject(0)
+                    val temp = curr.optString("temp_C", "22")
+                    val descArr = curr.optJSONArray("weatherDesc")
+                    val desc = if (descArr != null && descArr.length() > 0) {
+                        descArr.getJSONObject(0).optString("value", "Clear")
+                    } else "Clear"
+
+                    var resolvedCity = cityName
+                    if (nearestArr != null && nearestArr.length() > 0) {
+                        val area = nearestArr.getJSONObject(0)
+                        val areaNameArr = area.optJSONArray("areaName")
+                        if (areaNameArr != null && areaNameArr.length() > 0) {
+                            resolvedCity = areaNameArr.getJSONObject(0).optString("value", cityName)
+                        }
+                    }
+
+                    val icon = when {
+                        desc.contains("Sunny", ignoreCase = true) || desc.contains("Clear", ignoreCase = true) -> "☀️"
+                        desc.contains("Partly", ignoreCase = true) -> "🌤️"
+                        desc.contains("Cloud", ignoreCase = true) || desc.contains("Overcast", ignoreCase = true) -> "☁️"
+                        desc.contains("Rain", ignoreCase = true) || desc.contains("Drizzle", ignoreCase = true) -> "🌧️"
+                        desc.contains("Thunder", ignoreCase = true) -> "⛈️"
+                        desc.contains("Snow", ignoreCase = true) -> "🌨️"
+                        desc.contains("Fog", ignoreCase = true) || desc.contains("Mist", ignoreCase = true) -> "🌫️"
+                        else -> "🌤️"
+                    }
+
+                    withContext(Dispatchers.Main) {
+                        weatherLocation = resolvedCity
+                        weatherTemperature = "${temp}°C"
+                        weatherCondition = desc
+                        weatherIcon = icon
+                    }
+                    return
+                }
+            } catch (_: Exception) {}
+        }
+
+        withContext(Dispatchers.Main) {
+            weatherLocation = cityName
+            weatherTemperature = "22°C"
+            weatherCondition = "Clear"
+            weatherIcon = "☀️"
+        }
+    }
+
     /**
      * Detects approximate location using device LocationManager and updates weather.
+     * If device GPS is not cached yet, seamlessly falls back to IP Geolocation so that
+     * the actual user city is ALWAYS resolved instead of generic placeholders.
      */
     suspend fun detectApproximateLocation(context: Context) {
         isWeatherLoading = true
         withContext(Dispatchers.IO) {
             try {
+                var detectedCity: String? = null
+                var detectedLat: Double? = null
+                var detectedLon: Double? = null
+
+                // 1. Try hardware/network LocationManager
                 val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
                 var loc: Location? = null
                 if (lm != null) {
@@ -207,23 +324,73 @@ class PandaHomeSettings {
                 }
 
                 if (loc != null) {
-                    val lat = loc.latitude
-                    val lon = loc.longitude
+                    detectedLat = loc.latitude
+                    detectedLon = loc.longitude
 
-                    // Reverse geocode city name
-                    var cityName = "Local Area"
+                    // Reverse geocode city name via Android Geocoder
                     try {
                         val geocoder = Geocoder(context, Locale.getDefault())
-                        val addresses = geocoder.getFromLocation(lat, lon, 1)
+                        val addresses = geocoder.getFromLocation(loc.latitude, loc.longitude, 1)
                         if (!addresses.isNullOrEmpty()) {
-                            cityName = addresses[0].locality
+                            detectedCity = addresses[0].locality
                                 ?: addresses[0].subAdminArea
                                 ?: addresses[0].adminArea
-                                ?: "Local Area"
                         }
                     } catch (_: Exception) {}
 
-                    val forecastUrl = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current_weather=true"
+                    // Fallback reverse geocoder if system Geocoder has no backend
+                    if (detectedCity.isNullOrBlank()) {
+                        try {
+                            val rGeoUrl = "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${loc.latitude}&longitude=${loc.longitude}&localityLanguage=en"
+                            val rGeoJson = httpGet(rGeoUrl)
+                            if (rGeoJson != null) {
+                                val rObj = JSONObject(rGeoJson)
+                                val c = rObj.optString("city", "").ifBlank {
+                                    rObj.optString("locality", "").ifBlank {
+                                        rObj.optString("principalSubdivision", "")
+                                    }
+                                }
+                                if (c.isNotBlank()) detectedCity = c
+                            }
+                        } catch (_: Exception) {}
+                    }
+                }
+
+                // 2. If GPS/network coordinates or city are missing, fallback to IP Geolocation
+                if (detectedLat == null || detectedLon == null || detectedCity.isNullOrBlank()) {
+                    try {
+                        val ipJson = httpGet("https://ipapi.co/json/") ?: httpGet("http://ip-api.com/json/")
+                        if (ipJson != null) {
+                            val ipObj = JSONObject(ipJson)
+                            if (detectedCity.isNullOrBlank()) {
+                                val c = ipObj.optString("city", "").ifBlank {
+                                    ipObj.optString("region", "").ifBlank {
+                                        ipObj.optString("regionName", "")
+                                    }
+                                }
+                                if (c.isNotBlank()) detectedCity = c
+                            }
+                            if (detectedLat == null) {
+                                detectedLat = ipObj.optDouble("latitude", Double.NaN).takeIf { !it.isNaN() }
+                                    ?: ipObj.optDouble("lat", Double.NaN).takeIf { !it.isNaN() }
+                            }
+                            if (detectedLon == null) {
+                                detectedLon = ipObj.optDouble("longitude", Double.NaN).takeIf { !it.isNaN() }
+                                    ?: ipObj.optDouble("lon", Double.NaN).takeIf { !it.isNaN() }
+                            }
+                        }
+                    } catch (_: Exception) {}
+                }
+
+                val finalCity = detectedCity ?: "Current Location"
+
+                if (weatherSource == "wttr.in") {
+                    fetchWttrWeather(finalCity)
+                    return@withContext
+                }
+
+                if (detectedLat != null && detectedLon != null) {
+                    val forecastUrl = "https://api.open-meteo.com/v1/forecast?latitude=$detectedLat&longitude=$detectedLon&current_weather=true"
                     val forecastJson = httpGet(forecastUrl)
                     if (forecastJson != null) {
                         val forecastRoot = JSONObject(forecastJson)
@@ -234,7 +401,7 @@ class PandaHomeSettings {
                             val (condition, icon) = decodeWmoWeatherCode(weatherCode)
 
                             withContext(Dispatchers.Main) {
-                                weatherLocation = cityName
+                                weatherLocation = finalCity
                                 weatherTemperature = "${temp.toInt()}°C"
                                 weatherCondition = condition
                                 weatherIcon = icon
@@ -244,9 +411,14 @@ class PandaHomeSettings {
                     }
                 }
 
-                // If location is unavailable
+                if (detectedCity != null) {
+                    fetchWeatherForCity(detectedCity)
+                    return@withContext
+                }
+
+                // Fallback
                 withContext(Dispatchers.Main) {
-                    weatherLocation = "Local Area"
+                    weatherLocation = finalCity
                     weatherTemperature = "23°C"
                     weatherCondition = "Partly Cloudy"
                     weatherIcon = "⛅"

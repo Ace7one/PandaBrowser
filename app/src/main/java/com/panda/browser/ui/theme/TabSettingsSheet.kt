@@ -96,12 +96,30 @@ fun TabSettingsSheet(
     var showAddQuickLinkDialog by remember { mutableStateOf(false) }
     var editLocationCity by remember { mutableStateOf(homeSettings.weatherLocation) }
 
+    val locationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            scope.launch {
+                homeSettings.detectApproximateLocation(context)
+                editLocationCity = homeSettings.weatherLocation
+            }
+        } else {
+            scope.launch {
+                homeSettings.fetchWeatherForCity(editLocationCity)
+            }
+        }
+    }
+
     fun triggerTapHaptic() {
         HapticsManager.performTap(context, settings.hapticIntensity)
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            settings.saveToPreferences(context)
+            onDismiss()
+        },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -238,6 +256,199 @@ fun TabSettingsSheet(
                                 settings.swipeToCloseTabs = it
                             }
                         )
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                    // 1B. App Startup Behavior (Remember last opened tabs vs Open new tab)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "On app startup",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            BouncyIconButton(
+                                onClick = {
+                                    triggerTapHaptic()
+                                    infoTitle = "App Startup Behavior"
+                                    infoMessage = "Choose what happens when opening Panda Browser after closing it from the app drawer or recents screen."
+                                },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = "Info",
+                                    tint = MaterialTheme.colorScheme.outline,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = if (settings.startupBehavior == "REMEMBER_LAST_TABS") "Restoring your previous session and tabs" else "Opening a fresh new tab",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (settings.startupBehavior == "REMEMBER_LAST_TABS") MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                border = BorderStroke(
+                                    width = if (settings.startupBehavior == "REMEMBER_LAST_TABS") 2.dp else 1.dp,
+                                    color = if (settings.startupBehavior == "REMEMBER_LAST_TABS") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        triggerTapHaptic()
+                                        settings.startupBehavior = "REMEMBER_LAST_TABS"
+                                    }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "Remember tabs",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (settings.startupBehavior == "REMEMBER_LAST_TABS") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Default",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (settings.startupBehavior == "REMEMBER_LAST_TABS") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (settings.startupBehavior == "OPEN_NEW_TAB") MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                border = BorderStroke(
+                                    width = if (settings.startupBehavior == "OPEN_NEW_TAB") 2.dp else 1.dp,
+                                    color = if (settings.startupBehavior == "OPEN_NEW_TAB") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        triggerTapHaptic()
+                                        settings.startupBehavior = "OPEN_NEW_TAB"
+                                    }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "Open new tab",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (settings.startupBehavior == "OPEN_NEW_TAB") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Fresh start",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (settings.startupBehavior == "OPEN_NEW_TAB") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        // Nested option when Open new tab is chosen
+                        if (settings.startupBehavior == "OPEN_NEW_TAB") {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = "When opening a new tab on startup:",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (settings.newTabStartupInstance == "KEEP_EXISTING_TABS") MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                    border = BorderStroke(
+                                        width = if (settings.newTabStartupInstance == "KEEP_EXISTING_TABS") 2.dp else 1.dp,
+                                        color = if (settings.newTabStartupInstance == "KEEP_EXISTING_TABS") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            triggerTapHaptic()
+                                            settings.newTabStartupInstance = "KEEP_EXISTING_TABS"
+                                        }
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = "Keep tabs",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (settings.newTabStartupInstance == "KEEP_EXISTING_TABS") MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Open new tab alongside",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (settings.newTabStartupInstance == "FRESH_INSTANCE") MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                    border = BorderStroke(
+                                        width = if (settings.newTabStartupInstance == "FRESH_INSTANCE") 2.dp else 1.dp,
+                                        color = if (settings.newTabStartupInstance == "FRESH_INSTANCE") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            triggerTapHaptic()
+                                            settings.newTabStartupInstance = "FRESH_INSTANCE"
+                                        }
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = "Fresh instance",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (settings.newTabStartupInstance == "FRESH_INSTANCE") MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Clear previous tabs",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
@@ -835,9 +1046,18 @@ fun TabSettingsSheet(
                         OutlinedButton(
                             onClick = {
                                 triggerTapHaptic()
-                                scope.launch {
-                                    homeSettings.detectApproximateLocation(context)
-                                    editLocationCity = homeSettings.weatherLocation
+                                val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+                                    context,
+                                    android.Manifest.permission.ACCESS_COARSE_LOCATION
+                                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+                                if (hasPermission) {
+                                    scope.launch {
+                                        homeSettings.detectApproximateLocation(context)
+                                        editLocationCity = homeSettings.weatherLocation
+                                    }
+                                } else {
+                                    locationPermissionLauncher.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
@@ -850,6 +1070,58 @@ fun TabSettingsSheet(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Use Approximate Location")
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = "Weather Data Source",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        val weatherSources = listOf("Open-Meteo", "wttr.in")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            weatherSources.forEach { source ->
+                                val isSelected = homeSettings.weatherSource == source
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            triggerTapHaptic()
+                                            homeSettings.weatherSource = source
+                                            settings.saveToPreferences(context)
+                                            scope.launch {
+                                                homeSettings.fetchWeatherForCity(editLocationCity)
+                                            }
+                                        }
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = source,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 

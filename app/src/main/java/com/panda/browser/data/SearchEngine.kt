@@ -36,17 +36,22 @@ data class SearchEngine(
             name = "Google",
             queryUrlTemplate = "https://www.google.com/search?q="
         )
-        val Ecosia = SearchEngine(
-            id = "ecosia",
-            name = "Ecosia",
-            queryUrlTemplate = "https://ecosia.org/search?q="
-        )
         val Brave = SearchEngine(
             id = "brave",
             name = "Brave Search",
             queryUrlTemplate = "https://search.brave.com/search?q="
         )
+        val Bing = SearchEngine(
+            id = "bing",
+            name = "Bing",
+            queryUrlTemplate = "https://www.bing.com/search?q="
+        )
+        val Startpage = SearchEngine(
+            id = "startpage",
+            name = "Startpage",
+            queryUrlTemplate = "https://www.startpage.com/sp/search?query="
+        )
 
-        val defaultList = listOf(DuckDuckGo, Google, Ecosia, Brave)
+        val defaultList = listOf(DuckDuckGo, Google, Brave, Bing, Startpage)
     }
 }

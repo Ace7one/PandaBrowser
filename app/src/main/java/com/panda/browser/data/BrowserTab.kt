@@ -1,11 +1,14 @@
 package com.panda.browser.data
 
 import android.os.Bundle
+import androidx.compose.runtime.Immutable
 import java.util.UUID
 
 /**
  * Model representing an open browser tab with state preservation.
+ * Marked with @Immutable to ensure Compose skips recomposition when fields are stable.
  */
+@Immutable
 data class BrowserTab(
     val id: String = UUID.randomUUID().toString(),
     val url: String = "https://duckduckgo.com",

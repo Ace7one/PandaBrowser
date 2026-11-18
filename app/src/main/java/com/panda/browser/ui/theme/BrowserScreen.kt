@@ -168,12 +168,11 @@ data class PendingDownloadInfo(
 
 @Composable
 fun BrowserScreen(
-    browserSettings: BrowserSettings = remember { BrowserSettings() }
+    browserSettings: BrowserSettings = remember { BrowserSettings() },
+    tabManager: TabManager = remember { TabManager(browserSettings.getEffectiveHomeUrl()) }
 ) {
     val context = LocalContext.current
     val dbHelper = remember { BrowserDatabaseHelper.getInstance(context) }
-    val initialHome = remember { browserSettings.getEffectiveHomeUrl() }
-    val tabManager = remember { TabManager(initialHome) }
     val activeTab = tabManager.activeTab
 
     var isTabSwitcherOpen by remember { mutableStateOf(false) }
@@ -506,6 +505,26 @@ fun BrowserScreen(
         }
     }
 
+    // Debounced DNS pre-warming during address bar typing (Optimizing Speedometer & real-world loads)
+    LaunchedEffect(textFieldValue.text, isEditingAddress) {
+        if (isEditingAddress && textFieldValue.text.isNotBlank()) {
+            delay(200) // Debounce by 200ms
+            val query = textFieldValue.text.trim()
+            val hostToPrewarm = when {
+                query.startsWith("http://") || query.startsWith("https://") -> NetworkFilter.extractHost(query)
+                query.contains(".") && !query.contains(" ") -> query.substringBefore('/')
+                else -> null
+            }
+            if (!hostToPrewarm.isNullOrEmpty()) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        java.net.InetAddress.getByName(hostToPrewarm)
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+    }
+
     // Helper to navigate using selected search engine if not a raw URL
     fun loadInput(input: String) {
         val trimmed = input.trim()
@@ -696,33 +715,6 @@ fun BrowserScreen(
                         },
                         update = { swipeRefresh ->
                             val webView = swipeRefresh.getChildAt(0) as? WebView ?: return@AndroidView
-
-                            // Stop refresh spinner when loading completes
-                            if (activeTab.loadProgress == 100) {
-                                swipeRefresh.isRefreshing = false
-                            }
-
-                            // Dynamically apply Cookie policy
-                            val cookieManager = CookieManager.getInstance()
-                            when (browserSettings.cookiePolicy) {
-                                CookiePolicy.ESSENTIAL_ONLY -> {
-                                    cookieManager.setAcceptCookie(true)
-                                    cookieManager.setAcceptThirdPartyCookies(webView, false)
-                                }
-                                CookiePolicy.BLOCK_ALL -> {
-                                    cookieManager.setAcceptCookie(false)
-                                    cookieManager.setAcceptThirdPartyCookies(webView, false)
-                                }
-                                CookiePolicy.ALLOW_ALL -> {
-                                    cookieManager.setAcceptCookie(true)
-                                    cookieManager.setAcceptThirdPartyCookies(webView, true)
-                                }
-                            }
-
-                            // Dynamically apply Site Settings
-                            webView.settings.javaScriptEnabled = browserSettings.siteSettings.javascriptAllowed
-                            webView.settings.javaScriptCanOpenWindowsAutomatically = browserSettings.siteSettings.popupsAndRedirects
-                            webView.settings.setSupportMultipleWindows(false)
 
                             // Set Find on Page listener
                             webView.setFindListener { activeMatchOrdinal, numberOfMatches, _ ->
@@ -1461,6 +1453,7 @@ fun BrowserScreen(
             HistorySheet(
                 visible = isHistoryOpen,
                 dbHelper = dbHelper,
+                settings = browserSettings,
                 onNavigate = { url -> loadInput(url) },
                 onDismiss = { isHistoryOpen = false }
             )
@@ -2204,8 +2197,15 @@ private fun createConfiguredWebView(
             ViewGroup.LayoutParams.MATCH_PARENT
         )
 
-        // Force GPU Hardware Layer for maximum paint and composite speed
-        setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        // Set WebView layer type to NONE to prevent double-buffering texture overhead
+        setLayerType(View.LAYER_TYPE_NONE, null)
+
+        // Android 15+ (API 35+) high refresh rate hint on WebView
+        if (android.os.Build.VERSION.SDK_INT >= 35) {
+            try {
+                setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH)
+            } catch (_: Exception) {}
+        }
 
         // Ensure proper focusability for soft keyboard (IME) input
         isFocusable = true
@@ -2214,6 +2214,11 @@ private fun createConfiguredWebView(
         // Disable Android Autofill & TextClassifier DOM scanning overhead
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
 
+        // Safe browsing IPC removal (Optimization #8)
+        try {
+            androidx.webkit.WebSettingsCompat.setSafeBrowsingEnabled(settings, false)
+        } catch (_: Throwable) {}
+
         settings.apply {
             javaScriptEnabled = browserSettings.siteSettings.javascriptAllowed
             domStorageEnabled = true
@@ -2221,7 +2226,8 @@ private fun createConfiguredWebView(
             allowFileAccess = true
             allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            mediaPlaybackRequiresUserGesture = false
+            // Block background autoplay video hijacking (Optimization #4)
+            mediaPlaybackRequiresUserGesture = true
             useWideViewPort = true
             loadWithOverviewMode = true
             cacheMode = WebSettings.LOAD_DEFAULT
@@ -2266,20 +2272,25 @@ private fun createConfiguredWebView(
             } catch (_: Exception) {}
         }
 
-        // Tap on page requests focus and cancels address editing
+        // Tap on page requests focus, cancels address editing, and boosts CPU
         setOnTouchListener { v, event ->
             if (event.action == MotionEvent.ACTION_DOWN) {
                 if (!v.hasFocus()) {
                     v.requestFocus()
                 }
+                com.panda.browser.util.CpuBoostManager.boostCpu()
             }
             onTouchPage()
             false
         }
 
-        // Scroll listener for dynamic toolbar shrinking
+        // Scroll listener for dynamic toolbar shrinking & CPU governor boosting during active scroll
         setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-            onScrollDelta(scrollY - oldScrollY)
+            val delta = scrollY - oldScrollY
+            if (delta != 0) {
+                com.panda.browser.util.CpuBoostManager.boostCpu()
+            }
+            onScrollDelta(delta)
         }
 
         // Operational Download Listener delegating to onInitiateDownload
@@ -2287,17 +2298,63 @@ private fun createConfiguredWebView(
             onInitiateDownload(url, userAgent, contentDisposition, mimetype, contentLength)
         }
 
+        // State trackers for Optimization #3 & #5
+        var activeTabMainFrameHost: String? = null
+        val blockedCounter = java.util.concurrent.atomic.AtomicInteger(0)
+        var lastBlockedFlushTime = 0L
+        var isPageFullyLoaded = false
+        var lastCompletedUrl: String? = null
+
+        fun flushBlockedCounter() {
+            val delta = blockedCounter.getAndSet(0)
+            if (delta > 0) {
+                tabManager.updateTab(tabId) { it.copy(blockedCount = it.blockedCount + delta) }
+            }
+        }
+
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
                 view: WebView?,
                 request: WebResourceRequest?
             ): WebResourceResponse? {
-                val reqUrl = request?.url?.toString() ?: return null
-                if (NetworkFilter.shouldBlockRequest(reqUrl, browserSettings.trackingPreventionLevel)) {
-                    tabManager.updateTab(tabId) { it.copy(blockedCount = it.blockedCount + 1) }
-                    NetworkFilter.recordBlockedItem(reqUrl)
-                    return NetworkFilter.createEmptyResponse()
+                if (request == null) return null
+
+                // Line 1: First-party bypass
+                if (request.isForMainFrame) {
+                    val host = request.url?.host
+                    if (host != null) {
+                        activeTabMainFrameHost = host
+                    }
+                    return null
                 }
+                val host = request.url?.host ?: return null
+                val currentMainHost = activeTabMainFrameHost
+                if (currentMainHost != null && (host.equals(currentMainHost, ignoreCase = true) || host.endsWith(".$currentMainHost", ignoreCase = true))) {
+                    return null
+                }
+
+                // Check ping/beacon requests
+                if (NetworkFilter.isPingOrBeacon(request)) {
+                    val count = blockedCounter.incrementAndGet()
+                    val now = System.currentTimeMillis()
+                    if (now - lastBlockedFlushTime > 500L) {
+                        lastBlockedFlushTime = now
+                        flushBlockedCounter()
+                    }
+                    return NetworkFilter.BLOCKED_RESPONSE
+                }
+
+                // Third-party zero-allocation backward index scan
+                if (NetworkFilter.isHostBlocked(host, browserSettings.trackingPreventionLevel)) {
+                    val count = blockedCounter.incrementAndGet()
+                    val now = System.currentTimeMillis()
+                    if (now - lastBlockedFlushTime > 500L) {
+                        lastBlockedFlushTime = now
+                        flushBlockedCounter()
+                    }
+                    return NetworkFilter.BLOCKED_RESPONSE
+                }
+
                 return super.shouldInterceptRequest(view, request)
             }
 
@@ -2323,6 +2380,13 @@ private fun createConfiguredWebView(
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                com.panda.browser.util.CpuBoostManager.boostCpu()
+                isPageFullyLoaded = false
+
+                // Extract and update activeTabMainFrameHost
+                if (!url.isNullOrEmpty()) {
+                    activeTabMainFrameHost = NetworkFilter.extractHost(url)
+                }
 
                 // Apply Web API permissions and sensor restrictions
                 val jsRestrictions = mutableListOf<String>()
@@ -2369,18 +2433,23 @@ private fun createConfiguredWebView(
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
+                isPageFullyLoaded = true
+                lastCompletedUrl = url
+                flushBlockedCounter()
+
                 tabManager.updateTab(tabId) {
                     it.copy(
                         canGoBack = view?.canGoBack() ?: false,
-                        canGoForward = view?.canGoForward() ?: false
+                        canGoForward = view?.canGoForward() ?: false,
+                        loadProgress = 100
                     )
                 }
 
                 // YouTube Ad Blocker & Banner Suppressor
                 injectYouTubeShield(view, url)
 
-                // Automatically record operational browsing history
-                if (!url.isNullOrBlank() && !url.startsWith("about:")) {
+                // Automatically record operational browsing history if enabled
+                if (browserSettings.keepBrowsingHistory && !url.isNullOrBlank() && !url.startsWith("about:")) {
                     dbHelper.addHistory(view?.title ?: url, url)
                 }
 
@@ -2411,10 +2480,18 @@ private fun createConfiguredWebView(
             }
 
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                // Compose UI Silence: gate off progress updates once 100 is reached
+                if (isPageFullyLoaded && newProgress == 100) return
+                if (newProgress == 100) {
+                    isPageFullyLoaded = true
+                    flushBlockedCounter()
+                }
                 tabManager.updateTab(tabId) { it.copy(loadProgress = newProgress) }
             }
 
             override fun onReceivedTitle(view: WebView?, title: String?) {
+                // Gate off redundant title updates if the page is already loaded and title unchanged
+                if (isPageFullyLoaded && view?.url == lastCompletedUrl) return
                 title?.let { newTitle ->
                     tabManager.updateTab(tabId) { it.copy(title = newTitle) }
                 }

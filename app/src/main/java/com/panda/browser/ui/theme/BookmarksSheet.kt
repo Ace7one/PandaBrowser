@@ -27,8 +27,8 @@ import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.BookmarkRemove
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.FileDownload
-import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -192,7 +192,7 @@ fun BookmarksSheet(
                         onClick = { importLauncher.launch("*/*") }
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.FileUpload,
+                            imageVector = Icons.AutoMirrored.Rounded.Login,
                             contentDescription = "Import Bookmarks HTML",
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -201,7 +201,7 @@ fun BookmarksSheet(
                         onClick = { exportLauncher.launch("panda_bookmarks.html") }
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.FileDownload,
+                            imageVector = Icons.AutoMirrored.Rounded.Logout,
                             contentDescription = "Export Bookmarks HTML",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -417,7 +417,7 @@ fun BookmarksSheet(
             },
             icon = {
                 Icon(
-                    imageVector = Icons.Rounded.FileUpload,
+                    imageVector = Icons.AutoMirrored.Rounded.Login,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                 )

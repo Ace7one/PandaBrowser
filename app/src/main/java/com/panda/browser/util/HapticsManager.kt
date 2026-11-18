@@ -1,14 +1,13 @@
 package com.panda.browser.util
 
 import android.content.Context
-import android.os.Build
-import android.os.CombinedVibration
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 
 /**
  * Handles tactile haptic feedback with configurable intensity levels (Off, Soft, Mild, Hard).
+ * Baseline is Android 12+ (minSdk = 31), leveraging VibratorManager and VibrationEffect directly.
  */
 object HapticsManager {
 
@@ -20,13 +19,8 @@ object HapticsManager {
     }
 
     private fun getVibrator(context: Context): Vibrator? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-            vm?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        }
+        val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+        return vm?.defaultVibrator
     }
 
     /**
@@ -45,12 +39,7 @@ object HapticsManager {
         }
 
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(duration)
-            }
+            vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude))
         } catch (_: Exception) {}
     }
 
@@ -70,12 +59,7 @@ object HapticsManager {
         }
 
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(duration)
-            }
+            vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude))
         } catch (_: Exception) {}
     }
 
@@ -101,12 +85,7 @@ object HapticsManager {
         }
 
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(timings, -1)
-            }
+            vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
         } catch (_: Exception) {}
     }
 
@@ -118,18 +97,8 @@ object HapticsManager {
         val vibrator = getVibrator(context) ?: return
         if (!vibrator.hasVibrator()) return
 
-        val (duration, amplitude) = when (intensity) {
-            Intensity.SOFT -> 6L to 30
-            Intensity.MODERATE -> 10L to 80
-            Intensity.HARD -> 16L to 180
-            Intensity.OFF -> return
-        }
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
-            } else {
-                vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude))
-            }
+            vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
         } catch (_: Exception) {}
     }
 
@@ -160,18 +129,8 @@ object HapticsManager {
         val vibrator = getVibrator(context) ?: return
         if (!vibrator.hasVibrator()) return
 
-        val (duration, amplitude) = when (intensity) {
-            Intensity.SOFT -> 8L to 45
-            Intensity.MODERATE -> 14L to 100
-            Intensity.HARD -> 22L to 200
-            Intensity.OFF -> return
-        }
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
-            } else {
-                vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude))
-            }
+            vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
         } catch (_: Exception) {}
     }
 }

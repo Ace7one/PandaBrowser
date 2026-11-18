@@ -14,8 +14,8 @@ class SearchEngineTest {
         val googleUrl = SearchEngine.Google.buildSearchUrl("privacy browser")
         assertEquals("https://www.google.com/search?q=privacy+browser", googleUrl)
 
-        val ecosiaUrl = SearchEngine.Ecosia.buildSearchUrl("trees")
-        assertEquals("https://ecosia.org/search?q=trees", ecosiaUrl)
+        val bingUrl = SearchEngine.Bing.buildSearchUrl("trees")
+        assertEquals("https://www.bing.com/search?q=trees", bingUrl)
 
         val braveUrl = SearchEngine.Brave.buildSearchUrl("fast speed")
         assertEquals("https://search.brave.com/search?q=fast+speed", braveUrl)
@@ -24,22 +24,22 @@ class SearchEngineTest {
     @Test
     fun testCustomEngineTemplateWithPlaceholder() {
         val custom = SearchEngine(
-            id = "startpage",
-            name = "Startpage",
-            queryUrlTemplate = "https://www.startpage.com/sp/search?query=%s",
+            id = "custom_search",
+            name = "Custom Search",
+            queryUrlTemplate = "https://custom.org/search?query=%s",
             isCustom = true
         )
         val url = custom.buildSearchUrl("panda browser")
-        assertEquals("https://www.startpage.com/sp/search?query=panda+browser", url)
+        assertEquals("https://custom.org/search?query=panda+browser", url)
     }
 
     @Test
     fun testUpdateSearchEngine() {
         val settings = BrowserSettings()
-        settings.updateSearchEngine("ecosia", "Ecosia Tree Search", "https://ecosia.org/search?q=")
-        val updated = settings.searchEngines.firstOrNull { it.id == "ecosia" }
-        assertEquals("Ecosia Tree Search", updated?.name)
-        assertEquals("https://ecosia.org/search?q=", updated?.queryUrlTemplate)
+        settings.updateSearchEngine("bing", "Bing Search Engine", "https://www.bing.com/search?q=")
+        val updated = settings.searchEngines.firstOrNull { it.id == "bing" }
+        assertEquals("Bing Search Engine", updated?.name)
+        assertEquals("https://www.bing.com/search?q=", updated?.queryUrlTemplate)
     }
 
     @Test

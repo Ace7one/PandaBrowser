@@ -14,18 +14,39 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.panda.browser.data.BrowserSettings
+import com.panda.browser.data.DevicePerformanceManager
+import com.panda.browser.data.TabManager
 import com.panda.browser.ui.theme.BrowserScreen
 import com.panda.browser.ui.theme.OnboardingPrivacyScreen
 import com.panda.browser.ui.theme.PandaBrowserTheme
 import com.panda.browser.ui.theme.WelcomeSplashScreen
+import com.panda.browser.util.CpuBoostManager
 
 class MainActivity : ComponentActivity() {
 
     private var activeSettings: BrowserSettings? = null
+    private var tabManager: TabManager? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // Initialize PerformanceHintManager CPU clock boost on the main UI/WebView thread
+        CpuBoostManager.initialize(this)
+
+        // Select the display mode with the highest refresh rate (120Hz/90Hz/60Hz)
+        try {
+            val display = display
+            val supportedModes = display?.supportedModes
+            if (!supportedModes.isNullOrEmpty()) {
+                val maxMode = supportedModes.maxByOrNull { it.refreshRate }
+                if (maxMode != null) {
+                    val lp = window.attributes
+                    lp.preferredDisplayModeId = maxMode.modeId
+                    window.attributes = lp
+                }
+            }
+        } catch (_: Exception) {}
 
         // Request notification permission on Android 13+ (API 33+) so download progress notifications show up
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -52,9 +73,18 @@ class MainActivity : ComponentActivity() {
                 settings
             }
 
+            val currentTabManager = remember {
+                val tm = TabManager()
+                tm.restoreTabsState(applicationContext, browserSettings)
+                DevicePerformanceManager.initialize(applicationContext, tm)
+                tabManager = tm
+                tm
+            }
+
             androidx.compose.runtime.DisposableEffect(Unit) {
                 onDispose {
                     browserSettings.saveToPreferences(applicationContext)
+                    currentTabManager.saveTabsState(applicationContext)
                 }
             }
 
@@ -105,7 +135,10 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     else -> {
-                        BrowserScreen(browserSettings = browserSettings)
+                        BrowserScreen(
+                            browserSettings = browserSettings,
+                            tabManager = currentTabManager
+                        )
                     }
                 }
             }
@@ -115,10 +148,12 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         activeSettings?.saveToPreferences(applicationContext)
+        tabManager?.saveTabsState(applicationContext)
     }
 
     override fun onStop() {
         super.onStop()
         activeSettings?.saveToPreferences(applicationContext)
+        tabManager?.saveTabsState(applicationContext)
     }
 }
