@@ -311,32 +311,12 @@ class BrowserSettings {
                             )
                         )
                     }
-                    if (searchEngines.none { it.id == SearchEngine.Bing.id }) {
-                        searchEngines.add(SearchEngine.Bing)
-                    }
-                    if (searchEngines.none { it.id == SearchEngine.Startpage.id }) {
-                        searchEngines.add(SearchEngine.Startpage)
-                    }
                 }
             } catch (_: Exception) {}
         } else {
-            // Fallback for legacy custom_search_engines
-            val customEnginesJson = prefs.getString("custom_search_engines", null)
-            if (!customEnginesJson.isNullOrBlank()) {
-                try {
-                    val array = JSONArray(customEnginesJson)
-                    for (i in 0 until array.length()) {
-                        val obj = array.getJSONObject(i)
-                        val id = obj.getString("id")
-                        if (id == "ecosia") continue
-                        val name = obj.getString("name")
-                        val url = obj.getString("url")
-                        if (searchEngines.none { it.id == id }) {
-                            searchEngines.add(SearchEngine(id = id, name = name, queryUrlTemplate = url, isCustom = true))
-                        }
-                    }
-                } catch (_: Exception) {}
-            }
+            // First run: populate standard defaults
+            searchEngines.clear()
+            searchEngines.addAll(SearchEngine.defaultList)
         }
 
         // Selected search engine
@@ -475,6 +455,9 @@ class BrowserSettings {
         pandaHomeSettings.backgroundBlurDp = prefs.getFloat("home_background_blur_dp", pandaHomeSettings.backgroundBlurDp)
         pandaHomeSettings.customWallpaperUrl = prefs.getString("home_custom_wallpaper_url", pandaHomeSettings.customWallpaperUrl) ?: pandaHomeSettings.customWallpaperUrl
         pandaHomeSettings.wallpaperIndex = prefs.getInt("home_wallpaper_index", pandaHomeSettings.wallpaperIndex)
+        pandaHomeSettings.manualWallpaperIndex = prefs.getInt("home_manual_wallpaper_index", pandaHomeSettings.manualWallpaperIndex)
+        pandaHomeSettings.manualQuoteIndex = prefs.getInt("home_manual_quote_index", pandaHomeSettings.manualQuoteIndex)
+        pandaHomeSettings.newTabRotationCount = prefs.getInt("home_new_tab_rotation", pandaHomeSettings.newTabRotationCount)
         pandaHomeSettings.weatherLocation = prefs.getString("home_weather_location", pandaHomeSettings.weatherLocation) ?: pandaHomeSettings.weatherLocation
         pandaHomeSettings.weatherSource = prefs.getString("home_weather_source", pandaHomeSettings.weatherSource) ?: pandaHomeSettings.weatherSource
 
@@ -632,6 +615,9 @@ class BrowserSettings {
             putFloat("home_background_blur_dp", pandaHomeSettings.backgroundBlurDp)
             putString("home_custom_wallpaper_url", pandaHomeSettings.customWallpaperUrl)
             putInt("home_wallpaper_index", pandaHomeSettings.wallpaperIndex)
+            putInt("home_manual_wallpaper_index", pandaHomeSettings.manualWallpaperIndex)
+            putInt("home_manual_quote_index", pandaHomeSettings.manualQuoteIndex)
+            putInt("home_new_tab_rotation", pandaHomeSettings.newTabRotationCount)
             putString("home_weather_location", pandaHomeSettings.weatherLocation)
             putString("home_weather_source", pandaHomeSettings.weatherSource)
 
@@ -648,7 +634,7 @@ class BrowserSettings {
             }
             putString("home_quicklinks", qlArray.toString())
 
-            apply()
+            commit()
         }
     }
 }

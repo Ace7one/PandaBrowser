@@ -6,6 +6,7 @@ import android.location.Location
 import android.location.LocationManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -66,16 +67,23 @@ class PandaHomeSettings {
     var customQuotesSourceUrl by mutableStateOf("")
 
     var wallpaperIndex by mutableStateOf(0)
+    var manualWallpaperIndex by mutableIntStateOf(0)
+    var manualQuoteIndex by mutableIntStateOf(0)
+    var newTabRotationCount by mutableIntStateOf(0)
+
     var unsplashImageUrl by mutableStateOf(
         "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80"
     )
 
-    fun onNewTabOpened() {
+    fun onNewTabOpened(context: Context? = null) {
         if (updateFrequency == "EVERY_NEW_TAB") {
-            wallpaperIndex = (wallpaperIndex + 1) % curatedWallpapers.size
+            newTabRotationCount = (newTabRotationCount + 1) % 100_000
+            wallpaperIndex = newTabRotationCount % curatedWallpapers.size
             unsplashImageUrl = curatedWallpapers[wallpaperIndex]
-            val current = manualQuoteIndex ?: 0
-            manualQuoteIndex = (current + 1) % curatedQuotes.size
+            context?.let { ctx ->
+                val prefs = ctx.getSharedPreferences("panda_browser_settings", Context.MODE_PRIVATE)
+                prefs.edit().putInt("home_new_tab_rotation", newTabRotationCount).commit()
+            }
         }
     }
 
@@ -89,32 +97,54 @@ class PandaHomeSettings {
                     val cal = Calendar.getInstance()
                     (cal.get(Calendar.DAY_OF_YEAR) * 24) + cal.get(Calendar.HOUR_OF_DAY)
                 }
-                hour % curatedWallpapers.size
+                kotlin.math.abs(hour) % curatedWallpapers.size
             }
             "DAILY" -> {
                 val day = dayKey ?: Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
-                day % curatedWallpapers.size
+                kotlin.math.abs(day) % curatedWallpapers.size
             }
             "MANUAL" -> {
-                wallpaperIndex % curatedWallpapers.size
+                kotlin.math.abs(manualWallpaperIndex) % curatedWallpapers.size
             }
             else -> { // "EVERY_NEW_TAB"
-                wallpaperIndex % curatedWallpapers.size
+                kotlin.math.abs(newTabRotationCount) % curatedWallpapers.size
             }
         }
         return curatedWallpapers[index]
     }
 
-    fun refreshWallpaper() {
-        wallpaperIndex = (wallpaperIndex + 1) % curatedWallpapers.size
+    fun refreshWallpaper(context: Context? = null) {
+        if (updateFrequency == "EVERY_NEW_TAB") {
+            newTabRotationCount = (newTabRotationCount + 1) % 100_000
+            wallpaperIndex = newTabRotationCount % curatedWallpapers.size
+        } else {
+            manualWallpaperIndex = (manualWallpaperIndex + 1) % curatedWallpapers.size
+            wallpaperIndex = manualWallpaperIndex
+        }
         unsplashImageUrl = curatedWallpapers[wallpaperIndex]
+        context?.let { ctx ->
+            val prefs = ctx.getSharedPreferences("panda_browser_settings", Context.MODE_PRIVATE)
+            prefs.edit()
+                .putInt("home_new_tab_rotation", newTabRotationCount)
+                .putInt("home_manual_wallpaper_index", manualWallpaperIndex)
+                .putInt("home_wallpaper_index", wallpaperIndex)
+                .commit()
+        }
     }
 
-    private var manualQuoteIndex by mutableStateOf<Int?>(null)
-
-    fun refreshQuote() {
-        val current = manualQuoteIndex ?: Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
-        manualQuoteIndex = (current + 1) % curatedQuotes.size
+    fun refreshQuote(context: Context? = null) {
+        if (updateFrequency == "EVERY_NEW_TAB") {
+            newTabRotationCount = (newTabRotationCount + 1) % 100_000
+        } else {
+            manualQuoteIndex = (manualQuoteIndex + 1) % curatedQuotes.size
+        }
+        context?.let { ctx ->
+            val prefs = ctx.getSharedPreferences("panda_browser_settings", Context.MODE_PRIVATE)
+            prefs.edit()
+                .putInt("home_new_tab_rotation", newTabRotationCount)
+                .putInt("home_manual_quote_index", manualQuoteIndex)
+                .commit()
+        }
     }
 
     // User Quick Links
@@ -154,26 +184,26 @@ class PandaHomeSettings {
      * Curated minimalist daily quotes rotating deterministically by frequency or manual refresh.
      */
     fun getTodayQuote(hourKey: Int? = null, dayKey: Int? = null): Pair<String, String> {
-        val idx = manualQuoteIndex ?: when (updateFrequency) {
+        val idx = when (updateFrequency) {
             "HOURLY" -> {
                 val hour = hourKey ?: run {
                     val cal = Calendar.getInstance()
                     (cal.get(Calendar.DAY_OF_YEAR) * 24) + cal.get(Calendar.HOUR_OF_DAY)
                 }
-                hour % curatedQuotes.size
+                kotlin.math.abs(hour) % curatedQuotes.size
             }
             "DAILY" -> {
                 val day = dayKey ?: Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
-                day % curatedQuotes.size
+                kotlin.math.abs(day) % curatedQuotes.size
             }
             "MANUAL" -> {
-                wallpaperIndex % curatedQuotes.size
+                kotlin.math.abs(manualQuoteIndex) % curatedQuotes.size
             }
             else -> { // "EVERY_NEW_TAB"
-                wallpaperIndex % curatedQuotes.size
+                kotlin.math.abs(newTabRotationCount) % curatedQuotes.size
             }
         }
-        return curatedQuotes[idx % curatedQuotes.size]
+        return curatedQuotes[idx]
     }
 
     /**
@@ -469,7 +499,17 @@ class PandaHomeSettings {
             "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=1200&q=80",
             "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=1200&q=80",
             "https://images.unsplash.com/photo-1426604966848-d7adac402bff?auto=format&fit=crop&w=1200&q=80",
-            "https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=1200&q=80"
+            "https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=1200&q=80",
+            "https://images.unsplash.com/photo-1469474968028-56623f02e42e?auto=format&fit=crop&w=1200&q=80",
+            "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80",
+            "https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1200&q=80",
+            "https://images.unsplash.com/photo-1470240731273-7821a6eeb6bd?auto=format&fit=crop&w=1200&q=80",
+            "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1200&q=80",
+            "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1200&q=80",
+            "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1200&q=80",
+            "https://images.unsplash.com/photo-1518495973542-4542c06a5843?auto=format&fit=crop&w=1200&q=80",
+            "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=80",
+            "https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?auto=format&fit=crop&w=1200&q=80"
         )
 
         val defaultQuickLinks = listOf(
@@ -490,7 +530,17 @@ class PandaHomeSettings {
             "Stay hungry, stay foolish." to "Steve Jobs",
             "Peace comes from within. Do not seek it without." to "Buddha",
             "Clutter is nothing more than postponed decisions." to "Barbara Hemphill",
-            "Less is more." to "Ludwig Mies van der Rohe"
+            "Less is more." to "Ludwig Mies van der Rohe",
+            "Adopt the pace of nature: her secret is patience." to "Ralph Waldo Emerson",
+            "It always seems impossible until it's done." to "Nelson Mandela",
+            "Act as if what you do makes a difference. It does." to "William James",
+            "Happiness depends upon ourselves." to "Aristotle",
+            "Turn your wounds into wisdom." to "Oprah Winfrey",
+            "Change your thoughts and you change your world." to "Norman Vincent Peale",
+            "Everything you can imagine is real." to "Pablo Picasso",
+            "Whatever you are, be a good one." to "Abraham Lincoln",
+            "Do what you can, with what you have, where you are." to "Theodore Roosevelt",
+            "The best way out is always through." to "Robert Frost"
         )
     }
 }

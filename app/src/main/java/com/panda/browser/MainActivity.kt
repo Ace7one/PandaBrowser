@@ -60,14 +60,17 @@ class MainActivity : ComponentActivity() {
             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
 
         setContent {
-            val prefs = remember { getSharedPreferences("panda_prefs", MODE_PRIVATE) }
+            val prefs = remember {
+                val p = getSharedPreferences("panda_prefs", MODE_PRIVATE)
+                // Clean up any legacy rogue home_url_type from panda_prefs so it never overrides user setting
+                if (p.contains("home_url_type")) {
+                    p.edit().remove("home_url_type").commit()
+                }
+                p
+            }
             val browserSettings = remember {
                 val settings = BrowserSettings().apply {
                     loadFromPreferences(applicationContext)
-                    val savedHomeUrlType = prefs.getString("home_url_type", null)
-                    if (savedHomeUrlType != null) {
-                        homeUrlType = savedHomeUrlType
-                    }
                 }
                 activeSettings = settings
                 settings
@@ -117,7 +120,7 @@ class MainActivity : ComponentActivity() {
                                 browserSettings.saveToPreferences(applicationContext)
                                 prefs.edit()
                                     .putBoolean("has_completed_onboarding", true)
-                                    .putString("home_url_type", "PANDA_HOME")
+                                    .remove("home_url_type")
                                     .apply()
                                 hasCompletedOnboarding = true
                                 onboardingStep = 2
@@ -127,7 +130,7 @@ class MainActivity : ComponentActivity() {
                                 browserSettings.saveToPreferences(applicationContext)
                                 prefs.edit()
                                     .putBoolean("has_completed_onboarding", true)
-                                    .putString("home_url_type", "SEARCH_ENGINE")
+                                    .remove("home_url_type")
                                     .apply()
                                 hasCompletedOnboarding = true
                                 onboardingStep = 2

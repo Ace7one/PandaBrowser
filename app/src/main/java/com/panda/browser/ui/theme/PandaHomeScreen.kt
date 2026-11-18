@@ -114,10 +114,6 @@ fun PandaHomeScreen(
     var currentTimeString by remember { mutableStateOf("") }
     var currentDateString by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
-        homeSettings.onNewTabOpened()
-    }
-
     val currentHourKey = remember(currentTimeString) {
         val cal = java.util.Calendar.getInstance()
         (cal.get(java.util.Calendar.DAY_OF_YEAR) * 24) + cal.get(java.util.Calendar.HOUR_OF_DAY)

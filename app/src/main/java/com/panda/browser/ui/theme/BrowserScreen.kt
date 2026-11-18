@@ -250,6 +250,15 @@ fun BrowserScreen(
         onHideCustomFullScreenView()
     }
 
+    DisposableEffect(tabManager) {
+        tabManager.onTabCreatedListener = {
+            browserSettings.pandaHomeSettings.onNewTabOpened(context)
+        }
+        onDispose {
+            tabManager.onTabCreatedListener = null
+        }
+    }
+
     val shareCurrentPage: () -> Unit = {
         val tab = activeTab
         if (tab != null && tab.url.isNotBlank() && !tab.url.startsWith("about:")) {
@@ -626,15 +635,17 @@ fun BrowserScreen(
 
             if (activeTab != null) {
                 if (activeTab.url == "panda://home") {
-                    PandaHomeScreen(
-                        browserSettings = browserSettings,
-                        onNavigate = { destination ->
-                            loadInput(destination)
-                        },
-                        onOpenCustomizationSettings = {
-                            isTabSettingsOpen = true
-                        }
-                    )
+                    key(activeTab.id) {
+                        PandaHomeScreen(
+                            browserSettings = browserSettings,
+                            onNavigate = { destination ->
+                                loadInput(destination)
+                            },
+                            onOpenCustomizationSettings = {
+                                isTabSettingsOpen = true
+                            }
+                        )
+                    }
                 } else {
                     key(activeTab.id) {
                     val primaryColorInt = MaterialTheme.colorScheme.primary.toArgb()

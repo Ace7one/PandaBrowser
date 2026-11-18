@@ -932,7 +932,7 @@ fun TabSettingsSheet(
                             OutlinedButton(
                                 onClick = {
                                     triggerTapHaptic()
-                                    homeSettings.refreshWallpaper()
+                                    homeSettings.refreshWallpaper(context)
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp)
@@ -1180,7 +1180,7 @@ fun TabSettingsSheet(
                             OutlinedButton(
                                 onClick = {
                                     triggerTapHaptic()
-                                    homeSettings.refreshQuote()
+                                    homeSettings.refreshQuote(context)
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp)

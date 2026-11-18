@@ -19,6 +19,8 @@ class TabManager(initialHomeUrl: String = "https://www.google.com") {
 
     var defaultHomeUrl: String = initialHomeUrl
 
+    var onTabCreatedListener: (() -> Unit)? = null
+
     val tabs = mutableStateListOf<BrowserTab>()
     val archivedTabs = mutableStateListOf<BrowserTab>()
 
@@ -89,6 +91,7 @@ class TabManager(initialHomeUrl: String = "https://www.google.com") {
         saveActiveTabState()
         val newTab = BrowserTab(url = url, title = title)
         tabs.add(newTab)
+        onTabCreatedListener?.invoke()
         if (select) {
             recordAccess(newTab.id)
             activeTabId = newTab.id
