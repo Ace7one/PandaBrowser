@@ -331,8 +331,9 @@ fun DownloadsSheet(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    if (isActivelyDownloading && stats?.isSuccessful != true) {
-                                        val isPaused = item.status == "Paused"
+                                    val isPaused = item.status == "Paused"
+                                    val canPauseOrResume = (isActivelyDownloading || isPaused) && stats?.isSuccessful != true && !item.status.startsWith("Completed")
+                                    if (canPauseOrResume) {
                                         BouncyIconButton(
                                             onClick = {
                                                 if (isPaused) {
@@ -372,6 +373,12 @@ fun DownloadsSheet(
                                             if (item.downloadId > 0) {
                                                 try {
                                                     downloadManager.remove(item.downloadId)
+                                                } catch (_: Exception) {}
+                                            }
+                                            if (!item.filePath.isNullOrBlank()) {
+                                                try {
+                                                    val f = java.io.File(item.filePath)
+                                                    if (f.exists()) f.delete()
                                                 } catch (_: Exception) {}
                                             }
                                             dbHelper.deleteDownload(item.id)
