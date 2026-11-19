@@ -205,12 +205,25 @@ fun PandaHomeScreen(
         // 1. Wallpaper Background (Toggled on or off)
         if (homeSettings.showBackgroundWallpaper) {
             val blurDp = homeSettings.backgroundBlurDp.coerceAtLeast(0f)
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                MaterialTheme.colorScheme.surfaceContainerHighest,
+                                MaterialTheme.colorScheme.surface
+                            ),
+                            radius = 1600f
+                        )
+                    )
+            ) {
                 AsyncImage(
                     model = ImageRequest.Builder(context)
                         .data(homeSettings.getEffectiveWallpaperUrl(currentHourKey, currentDayKey))
                         .crossfade(true)
-                        .crossfade(600)
+                        .crossfade(400)
                         .build(),
                     contentDescription = "Background Wallpaper",
                     contentScale = ContentScale.Crop,
@@ -226,9 +239,9 @@ fun PandaHomeScreen(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.Black.copy(alpha = 0.25f),
-                                    Color.Black.copy(alpha = 0.35f),
-                                    Color.Black.copy(alpha = 0.50f)
+                                    Color.Black.copy(alpha = 0.20f),
+                                    Color.Black.copy(alpha = 0.30f),
+                                    Color.Black.copy(alpha = 0.45f)
                                 )
                             )
                         )

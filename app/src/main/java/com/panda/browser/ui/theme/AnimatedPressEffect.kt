@@ -356,24 +356,35 @@ fun Modifier.drawVerticalScrollbar(
         val layoutInfo = lazyListState.layoutInfo
         val totalItems = layoutInfo.totalItemsCount
         val visibleItems = layoutInfo.visibleItemsInfo
-        if (totalItems > 0 && visibleItems.isNotEmpty() && visibleItems.size < totalItems) {
-            val viewportLength = size.height
-            val firstVisibleIndex = lazyListState.firstVisibleItemIndex
-            val firstOffset = lazyListState.firstVisibleItemScrollOffset
-            val approxItemHeight = visibleItems.map { it.size }.average().toFloat().coerceAtLeast(1f)
-            val maxScrollableIndex = (totalItems - visibleItems.size).coerceAtLeast(1)
-            val currentScrollIndex = (firstVisibleIndex.toFloat() + (firstOffset.toFloat() / approxItemHeight)).coerceAtLeast(0f)
-            val scrollProgress = (currentScrollIndex / maxScrollableIndex.toFloat()).coerceIn(0f, 1f)
+        if (totalItems > 1 && visibleItems.isNotEmpty()) {
+            val firstItem = visibleItems.first()
+            val lastItem = visibleItems.last()
 
-            val thumbHeight = (viewportLength * (visibleItems.size.toFloat() / totalItems.toFloat())).coerceIn(36.dp.toPx(), 72.dp.toPx())
-            val thumbOffset = scrollProgress * (viewportLength - thumbHeight)
+            // Check if all items fit comfortably in viewport without scrolling
+            val isAllVisible = firstItem.index == 0 && lastItem.index == totalItems - 1 &&
+                    (lastItem.offset + lastItem.size - firstItem.offset) <= size.height
 
-            drawRoundRect(
-                color = barColor,
-                topLeft = Offset(size.width - width.toPx() - paddingEnd.toPx(), thumbOffset),
-                size = Size(width.toPx(), thumbHeight),
-                cornerRadius = CornerRadius(width.toPx() / 2, width.toPx() / 2)
-            )
+            if (!isAllVisible) {
+                val viewportHeight = size.height
+                val itemsSpan = (lastItem.index - firstItem.index + 1).coerceAtLeast(1)
+                val pixelSpan = (lastItem.offset + lastItem.size - firstItem.offset).toFloat().coerceAtLeast(1f)
+                val avgItemHeight = pixelSpan / itemsSpan.toFloat()
+                val totalEstimatedHeight = (avgItemHeight * totalItems).coerceAtLeast(viewportHeight + 1f)
+
+                val currentScrollY = (firstItem.index.toFloat() * avgItemHeight) - firstItem.offset.toFloat()
+                val maxScrollY = (totalEstimatedHeight - viewportHeight).coerceAtLeast(1f)
+                val scrollProgress = (currentScrollY / maxScrollY).coerceIn(0f, 1f)
+
+                val thumbHeight = (viewportHeight * (viewportHeight / totalEstimatedHeight)).coerceIn(36.dp.toPx(), 72.dp.toPx())
+                val thumbOffset = scrollProgress * (viewportHeight - thumbHeight)
+
+                drawRoundRect(
+                    color = barColor,
+                    topLeft = Offset(size.width - width.toPx() - paddingEnd.toPx(), thumbOffset),
+                    size = Size(width.toPx(), thumbHeight),
+                    cornerRadius = CornerRadius(width.toPx() / 2, width.toPx() / 2)
+                )
+            }
         }
     }
 }

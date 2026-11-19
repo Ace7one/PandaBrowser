@@ -103,10 +103,18 @@ fun OnboardingPrivacyScreen(
     val coroutineScope = rememberCoroutineScope()
     var visibleContent by remember { mutableStateOf(false) }
 
-    // Auto-detect hardware animation preset once during onboarding
+    // Auto-detect hardware animation preset and pre-warm wallpaper cache during onboarding
     LaunchedEffect(Unit) {
         val detectedPreset = DevicePerformanceManager.detectDeviceAnimationPreset(context)
         browserSettings.animationPreset = detectedPreset
+        try {
+            val wpUrl = browserSettings.pandaHomeSettings.getEffectiveWallpaperUrl()
+            coil.ImageLoader(context).enqueue(
+                coil.request.ImageRequest.Builder(context)
+                    .data(wpUrl)
+                    .build()
+            )
+        } catch (_: Exception) {}
         delay(80)
         visibleContent = true
     }

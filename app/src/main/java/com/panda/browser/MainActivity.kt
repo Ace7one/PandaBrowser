@@ -160,16 +160,22 @@ class MainActivity : ComponentActivity() {
                                 browserSettings = browserSettings,
                                 onSelectCustomHome = {
                                     browserSettings.homeUrlType = "PANDA_HOME"
+                                    browserSettings.pandaHomeSettings.showBackgroundWallpaper = true
                                     browserSettings.saveToPreferences(applicationContext)
                                     currentTabManager.defaultHomeUrl = "panda://home"
-                                    currentTabManager.activeTab?.let { tab ->
-                                        currentTabManager.updateTab(tab.id) {
-                                            it.copy(url = "panda://home", title = "Panda Home", loadProgress = 100)
+                                    if (currentTabManager.tabs.isEmpty()) {
+                                        currentTabManager.createTab(url = "panda://home", title = "Panda Home", select = true)
+                                    } else {
+                                        currentTabManager.activeTab?.let { tab ->
+                                            currentTabManager.updateTab(tab.id) {
+                                                it.copy(url = "panda://home", title = "Panda Home", loadProgress = 100)
+                                            }
+                                        } ?: run {
+                                            currentTabManager.createTab(url = "panda://home", title = "Panda Home", select = true)
                                         }
                                     }
                                     prefs.edit()
                                         .putBoolean("has_completed_onboarding", true)
-                                        .remove("home_url_type")
                                         .apply()
                                     hasCompletedOnboarding = true
                                     onboardingStep = 2
@@ -181,14 +187,19 @@ class MainActivity : ComponentActivity() {
                                     browserSettings.saveToPreferences(applicationContext)
                                     val destinationUrl = browserSettings.getEffectiveHomeUrl()
                                     currentTabManager.defaultHomeUrl = destinationUrl
-                                    currentTabManager.activeTab?.let { tab ->
-                                        currentTabManager.updateTab(tab.id) {
-                                            it.copy(url = destinationUrl, title = "Browser", loadProgress = 15)
+                                    if (currentTabManager.tabs.isEmpty()) {
+                                        currentTabManager.createTab(url = destinationUrl, title = "Browser", select = true)
+                                    } else {
+                                        currentTabManager.activeTab?.let { tab ->
+                                            currentTabManager.updateTab(tab.id) {
+                                                it.copy(url = destinationUrl, title = "Browser", loadProgress = 15)
+                                            }
+                                        } ?: run {
+                                            currentTabManager.createTab(url = destinationUrl, title = "Browser", select = true)
                                         }
                                     }
                                     prefs.edit()
                                         .putBoolean("has_completed_onboarding", true)
-                                        .remove("home_url_type")
                                         .apply()
                                     hasCompletedOnboarding = true
                                     onboardingStep = 2
