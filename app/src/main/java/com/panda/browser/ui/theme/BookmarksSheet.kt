@@ -497,7 +497,7 @@ fun BookmarksSheet(
 /**
  * Parses Netscape Bookmark HTML format exported from Brave, Chrome, Firefox, or Edge.
  */
-private fun parseNetscapeBookmarks(context: android.content.Context, uri: Uri): List<Pair<String, String>> {
+fun parseNetscapeBookmarks(context: android.content.Context, uri: Uri): List<Pair<String, String>> {
     val result = mutableListOf<Pair<String, String>>()
     try {
         context.contentResolver.openInputStream(uri)?.use { inputStream ->

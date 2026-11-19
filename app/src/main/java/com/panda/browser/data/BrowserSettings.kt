@@ -205,6 +205,19 @@ class BrowserSettings {
     // Toolbar Placement: BOTTOM (Default, thumb-friendly) vs TOP (Classic, avoids blocking bottom site modals)
     var toolbarPosition by mutableStateOf(ToolbarPosition.BOTTOM)
 
+    // Hardware Display & Animation Preset
+    var animationPreset by mutableStateOf(AnimationPreset.ULTRA_SMOOTH)
+
+    // Media & Content Enhancer (YouTube SponsorBlock, RYD, Resolution & Background Play)
+    var isDrmProtectedContentEnabled by mutableStateOf(true)
+    var isBackgroundPlayEnabled by mutableStateOf(false)
+    var isSponsorBlockEnabled by mutableStateOf(true)
+    var isReturnYouTubeDislikeEnabled by mutableStateOf(true)
+    var isYouTubeEnhancerEnabled by mutableStateOf(true)
+    var youtubeWifiResolution by mutableStateOf("Auto")
+    var youtubeCellularResolution by mutableStateOf("480p")
+    var isTwitchEnhancerEnabled by mutableStateOf(true)
+
     // Dynamic toolbar actions
     val toolbarActions = mutableStateListOf<ToolbarAction>().apply {
         addAll(ToolbarAction.defaultActions)
@@ -438,6 +451,22 @@ class BrowserSettings {
         val savedPos = prefs.getString("toolbar_position", ToolbarPosition.BOTTOM.id)
         toolbarPosition = ToolbarPosition.entries.find { it.id == savedPos } ?: ToolbarPosition.BOTTOM
 
+        // Animation Preset
+        val savedAnimPreset = prefs.getString("animation_preset", null)
+        if (savedAnimPreset != null) {
+            animationPreset = AnimationPreset.entries.find { it.id == savedAnimPreset } ?: AnimationPreset.ULTRA_SMOOTH
+        }
+
+        // Media & Content Enhancer
+        isDrmProtectedContentEnabled = prefs.getBoolean("media_drm_enabled", isDrmProtectedContentEnabled)
+        isBackgroundPlayEnabled = prefs.getBoolean("media_background_play", isBackgroundPlayEnabled)
+        isSponsorBlockEnabled = prefs.getBoolean("media_sponsor_block", isSponsorBlockEnabled)
+        isReturnYouTubeDislikeEnabled = prefs.getBoolean("media_ryd_enabled", isReturnYouTubeDislikeEnabled)
+        isYouTubeEnhancerEnabled = prefs.getBoolean("media_youtube_enhancer", isYouTubeEnhancerEnabled)
+        youtubeWifiResolution = prefs.getString("media_yt_wifi_res", youtubeWifiResolution) ?: youtubeWifiResolution
+        youtubeCellularResolution = prefs.getString("media_yt_cellular_res", youtubeCellularResolution) ?: youtubeCellularResolution
+        isTwitchEnhancerEnabled = prefs.getBoolean("media_twitch_enhancer", isTwitchEnhancerEnabled)
+
         // Toolbar actions
         val savedActions = prefs.getString("toolbar_actions_csv", null)
         if (savedActions != null) {
@@ -613,6 +642,16 @@ class BrowserSettings {
 
             putString("toolbar_position", toolbarPosition.id)
             putString("toolbar_actions_csv", toolbarActions.joinToString(",") { it.id })
+
+            putString("animation_preset", animationPreset.id)
+            putBoolean("media_drm_enabled", isDrmProtectedContentEnabled)
+            putBoolean("media_background_play", isBackgroundPlayEnabled)
+            putBoolean("media_sponsor_block", isSponsorBlockEnabled)
+            putBoolean("media_ryd_enabled", isReturnYouTubeDislikeEnabled)
+            putBoolean("media_youtube_enhancer", isYouTubeEnhancerEnabled)
+            putString("media_yt_wifi_res", youtubeWifiResolution)
+            putString("media_yt_cellular_res", youtubeCellularResolution)
+            putBoolean("media_twitch_enhancer", isTwitchEnhancerEnabled)
 
             putBoolean("home_show_clock_date", pandaHomeSettings.showClockAndDate)
             putBoolean("home_show_weather", pandaHomeSettings.showWeather)

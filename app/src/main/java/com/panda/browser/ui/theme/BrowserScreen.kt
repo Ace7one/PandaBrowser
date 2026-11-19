@@ -64,6 +64,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -834,6 +835,24 @@ fun BrowserScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             ) {
                 Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    if (!isToolbarAtTop) {
+                        // Subtle gesture indicator bar at top of bottom toolbar (visible in expanded & compact modes)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(36.dp)
+                                    .height(4.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f))
+                            )
+                        }
+                    }
+
                     // Top Input Row
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1281,6 +1300,24 @@ fun BrowserScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    if (isToolbarAtTop) {
+                        // Subtle gesture indicator bar at bottom of top toolbar
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(36.dp)
+                                    .height(4.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f))
+                            )
                         }
                     }
                 }
@@ -2191,6 +2228,134 @@ private fun buildDocumentStartScript(browserSettings: BrowserSettings): String {
 }
 
 /**
+ * Injects lightweight open-source media enhancements: YouTube SponsorBlock, Return YouTube Dislike,
+ * background playback unpausing, Wi-Fi/Cellular resolution matching, and Twitch streaming optimizations.
+ */
+private fun injectMediaEnhancements(
+    view: WebView?,
+    url: String?,
+    browserSettings: BrowserSettings,
+    context: Context
+) {
+    if (view == null || url.isNullOrBlank()) return
+
+    val isYouTube = url.contains("youtube.com", ignoreCase = true) || url.contains("youtu.be", ignoreCase = true)
+    val isTwitch = url.contains("twitch.tv", ignoreCase = true)
+
+    if (!isYouTube && !isTwitch && !browserSettings.isBackgroundPlayEnabled) return
+
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+    val activeNet = cm?.activeNetwork
+    val caps = cm?.getNetworkCapabilities(activeNet)
+    val isWifi = caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+    val targetResolution = if (isWifi) browserSettings.youtubeWifiResolution else browserSettings.youtubeCellularResolution
+
+    val jsBuilder = StringBuilder("(function() {\n")
+
+    // 1. Background Playback unpause protection
+    if (browserSettings.isBackgroundPlayEnabled) {
+        jsBuilder.append("""
+            if (!window.__panda_bg_injected) {
+                window.__panda_bg_injected = true;
+                document.addEventListener('visibilitychange', function(e) { e.stopImmediatePropagation(); }, true);
+                try {
+                    Object.defineProperty(document, 'hidden', { get: () => false, configurable: true });
+                    Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true });
+                } catch(_) {}
+            }
+        """.trimIndent()).append("\n")
+    }
+
+    // 2. YouTube Specific Enhancements
+    if (isYouTube) {
+        if (browserSettings.isSponsorBlockEnabled) {
+            jsBuilder.append("""
+                if (!window.__panda_sb_injected) {
+                    window.__panda_sb_injected = true;
+                    setInterval(function() {
+                        var skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button');
+                        if (skipBtn) { skipBtn.click(); }
+                        var video = document.querySelector('video');
+                        var ad = document.querySelector('.ad-showing, .ad-interrupting');
+                        if (ad && video && video.duration > 0 && !video.paused) {
+                            video.currentTime = video.duration;
+                        }
+                    }, 400);
+                }
+            """.trimIndent()).append("\n")
+        }
+
+        if (browserSettings.isReturnYouTubeDislikeEnabled) {
+            jsBuilder.append("""
+                if (!window.__panda_ryd_injected) {
+                    window.__panda_ryd_injected = true;
+                    try {
+                        var m = window.location.href.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
+                        if (m && m[1]) {
+                            fetch('https://returnyoutubedislikeapi.com/votes?videoId=' + m[1])
+                                .then(function(r) { return r.json(); })
+                                .then(function(d) {
+                                    if (d && typeof d.dislikes === 'number') {
+                                        var txt = d.dislikes >= 1000 ? (d.dislikes/1000).toFixed(1) + 'K' : d.dislikes.toString();
+                                        var target = document.querySelector('dislike-button-view-model button, #dislike-button button, .slim-video-action-bar-actions button');
+                                        if (target) {
+                                            var lbl = target.querySelector('.yt-spec-button-shape-next__button-text-content, span');
+                                            if (lbl) { lbl.innerText = txt; }
+                                        }
+                                    }
+                                }).catch(function(_) {});
+                        }
+                    } catch(_) {}
+                }
+            """.trimIndent()).append("\n")
+        }
+
+        if (browserSettings.isYouTubeEnhancerEnabled) {
+            jsBuilder.append("""
+                if (!window.__panda_yt_enhancer) {
+                    window.__panda_yt_enhancer = true;
+                    var st = document.createElement('style');
+                    st.innerHTML = '.ytp-paid-content-overlay, .ytp-featured-video, ytd-banner-promo-renderer, ytd-statement-banner-renderer { display: none !important; }';
+                    document.head.appendChild(st);
+                }
+            """.trimIndent()).append("\n")
+        }
+
+        if (targetResolution != "Auto") {
+            val q = when {
+                targetResolution.startsWith("2160") -> "hd2160"
+                targetResolution.startsWith("1440") -> "hd1440"
+                targetResolution.startsWith("1080") -> "hd1080"
+                targetResolution.startsWith("720") -> "hd720"
+                targetResolution.startsWith("480") -> "large"
+                else -> "medium"
+            }
+            jsBuilder.append("""
+                try {
+                    var pl = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+                    if (pl && pl.setPlaybackQualityRange) { pl.setPlaybackQualityRange('$q'); }
+                } catch(_) {}
+            """.trimIndent()).append("\n")
+        }
+    }
+
+    // 3. Twitch Specific Enhancements
+    if (isTwitch && browserSettings.isTwitchEnhancerEnabled) {
+        jsBuilder.append("""
+            if (!window.__panda_tw_injected) {
+                window.__panda_tw_injected = true;
+                var stTw = document.createElement('style');
+                stTw.innerHTML = '.tw-banner, .stream-ad-overlay, .channel-root__right-column--expanded { display: none !important; }';
+                document.head.appendChild(stTw);
+            }
+        """.trimIndent()).append("\n")
+    }
+
+    jsBuilder.append("\n})();")
+    view.evaluateJavascript(jsBuilder.toString(), null)
+}
+
+/**
  * NestedScrollingChild3-compliant WebView that forwards vertical overscroll / drag gestures
  * to Compose's nested scroll architecture so PullToRefreshBox works seamlessly.
  */
@@ -2367,8 +2532,8 @@ private fun createConfiguredWebView(
             allowFileAccess = true
             allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            // Block background autoplay video hijacking (Optimization #4)
-            mediaPlaybackRequiresUserGesture = true
+            // Immediate media decoding & zero startup touch delay (matches Via browser media speed)
+            mediaPlaybackRequiresUserGesture = false
             useWideViewPort = true
             loadWithOverviewMode = true
             cacheMode = WebSettings.LOAD_DEFAULT
@@ -2601,6 +2766,9 @@ private fun createConfiguredWebView(
                 (view?.parent as? SwipeRefreshLayout)?.let { srl ->
                     srl.post { srl.isRefreshing = false }
                 }
+
+                // Inject YouTube SponsorBlock, Return YouTube Dislike, resolution matching & Twitch optimizations
+                injectMediaEnhancements(view, url, browserSettings, context)
 
                 // Trigger subtle haptic pulse when page finish loads
                 onPageFinishedSuccess()

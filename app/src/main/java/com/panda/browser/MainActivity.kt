@@ -121,6 +121,7 @@ class MainActivity : ComponentActivity() {
                     }
                     1 -> {
                         OnboardingPrivacyScreen(
+                            browserSettings = browserSettings,
                             onSelectCustomHome = {
                                 browserSettings.homeUrlType = "PANDA_HOME"
                                 browserSettings.saveToPreferences(applicationContext)
@@ -138,13 +139,15 @@ class MainActivity : ComponentActivity() {
                                 onboardingStep = 2
                             },
                             onSelectDirectBrowsing = {
-                                browserSettings.homeUrlType = "SEARCH_ENGINE"
+                                if (browserSettings.homeUrlType == "PANDA_HOME") {
+                                    browserSettings.homeUrlType = "SEARCH_ENGINE"
+                                }
                                 browserSettings.saveToPreferences(applicationContext)
-                                val searchUrl = browserSettings.selectedSearchEngine.buildSearchUrl("")
-                                currentTabManager.defaultHomeUrl = searchUrl
+                                val destinationUrl = browserSettings.getEffectiveHomeUrl()
+                                currentTabManager.defaultHomeUrl = destinationUrl
                                 currentTabManager.activeTab?.let { tab ->
                                     currentTabManager.updateTab(tab.id) {
-                                        it.copy(url = searchUrl, title = browserSettings.selectedSearchEngine.name, loadProgress = 15)
+                                        it.copy(url = destinationUrl, title = "Browser", loadProgress = 15)
                                     }
                                 }
                                 prefs.edit()

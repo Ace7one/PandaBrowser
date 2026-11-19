@@ -48,15 +48,19 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalContext
@@ -191,15 +195,24 @@ fun CustomiseToolbarSheet(
                                         settings.saveToPreferences(context)
                                     }
                             ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp)
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp, horizontal = 8.dp)
                                 ) {
                                     Text(
-                                        text = pos.title,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        text = if (pos == ToolbarPosition.BOTTOM) "Bottom" else "Top",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                         color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = if (pos == ToolbarPosition.BOTTOM) "(thumb-friendly)" else "Classic",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -210,6 +223,9 @@ fun CustomiseToolbarSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            var draggedActionId by remember { mutableStateOf<String?>(null) }
+            var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -219,14 +235,29 @@ fun CustomiseToolbarSheet(
                 itemsIndexed(allActions, key = { _, action -> action.id }) { _, action ->
                     val isEnabled = settings.isToolbarActionEnabled(action)
                     val activeIndex = settings.toolbarActions.indexOf(action)
+                    val isBeingDragged = draggedActionId == action.id
+                    val animatedElevation by animateFloatAsState(
+                        targetValue = if (isBeingDragged) 18f else 0f,
+                        label = "elevation"
+                    )
 
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .zIndex(if (isBeingDragged) 10f else 1f)
+                            .graphicsLayer {
+                                translationY = if (isBeingDragged) dragOffsetY else 0f
+                                scaleX = if (isBeingDragged) 1.05f else 1f
+                                scaleY = if (isBeingDragged) 1.05f else 1f
+                                shadowElevation = animatedElevation
+                            }
                             .clip(RoundedCornerShape(16.dp)),
                         shape = RoundedCornerShape(16.dp),
+                        border = if (isBeingDragged) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
                         colors = CardDefaults.cardColors(
-                            containerColor = if (isEnabled) {
+                            containerColor = if (isBeingDragged) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f)
+                            } else if (isEnabled) {
                                 MaterialTheme.colorScheme.surfaceContainerHigh
                             } else {
                                 MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.6f)
@@ -247,28 +278,37 @@ fun CustomiseToolbarSheet(
                             ) {
                                 // Three horizontal lines drag handle (reorder affordance)
                                 if (isEnabled && activeIndex != -1) {
-                                    var accumulatedDragY by remember { mutableFloatStateOf(0f) }
                                     Box(
                                         modifier = Modifier
                                             .size(36.dp)
-                                            .pointerInput(activeIndex, settings.toolbarActions.size) {
+                                            .pointerInput(action.id, activeIndex, settings.toolbarActions.size) {
                                                 detectDragGesturesAfterLongPress(
                                                     onDragStart = {
-                                                        accumulatedDragY = 0f
+                                                        draggedActionId = action.id
+                                                        dragOffsetY = 0f
                                                         HapticsManager.performTick(context, settings.hapticIntensity)
                                                     },
-                                                    onDrag = { _, dragAmount ->
-                                                        accumulatedDragY += dragAmount.y
-                                                        val threshold = 120f
-                                                        if (accumulatedDragY > threshold && activeIndex < settings.toolbarActions.size - 1) {
+                                                    onDrag = { change, dragAmount ->
+                                                        change.consume()
+                                                        dragOffsetY += dragAmount.y
+                                                        val threshold = 140f
+                                                        if (dragOffsetY > threshold && activeIndex < settings.toolbarActions.size - 1) {
                                                             settings.moveToolbarAction(activeIndex, activeIndex + 1)
-                                                            accumulatedDragY = 0f
+                                                            dragOffsetY -= threshold
                                                             HapticsManager.performTick(context, settings.hapticIntensity)
-                                                        } else if (accumulatedDragY < -threshold && activeIndex > 0) {
+                                                        } else if (dragOffsetY < -threshold && activeIndex > 0) {
                                                             settings.moveToolbarAction(activeIndex, activeIndex - 1)
-                                                            accumulatedDragY = 0f
+                                                            dragOffsetY += threshold
                                                             HapticsManager.performTick(context, settings.hapticIntensity)
                                                         }
+                                                    },
+                                                    onDragEnd = {
+                                                        draggedActionId = null
+                                                        dragOffsetY = 0f
+                                                    },
+                                                    onDragCancel = {
+                                                        draggedActionId = null
+                                                        dragOffsetY = 0f
                                                     }
                                                 )
                                             },
@@ -277,7 +317,7 @@ fun CustomiseToolbarSheet(
                                         Icon(
                                             imageVector = Icons.Rounded.DragHandle,
                                             contentDescription = "Hold and drag to reorder",
-                                            tint = MaterialTheme.colorScheme.primary,
+                                            tint = if (isBeingDragged) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }

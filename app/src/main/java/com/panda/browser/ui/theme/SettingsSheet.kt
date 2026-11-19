@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,13 +22,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -52,6 +58,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
@@ -137,8 +144,13 @@ fun SettingsSheet(
     var isTabSettingsOpen by remember { mutableStateOf(false) }
     var isDisplayThemeOpen by remember { mutableStateOf(false) }
     var isSiteSettingsOpen by remember { mutableStateOf(false) }
+    var isMediaSettingsOpen by remember { mutableStateOf(false) }
     var isDownloadSettingsOpen by remember { mutableStateOf(false) }
     var isAboutOpen by remember { mutableStateOf(false) }
+
+    // Search settings states
+    var searchQuery by remember { mutableStateOf("") }
+    var isSearchActive by remember { mutableStateOf(false) }
 
     // Dialog states
     var showEngineSelectionDialog by remember { mutableStateOf(false) }
@@ -329,14 +341,19 @@ fun SettingsSheet(
             ) {}
         }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawVerticalScrollbar(scrollState)
-                .verticalScroll(scrollState)
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-        ) {
+        fun matchesSearch(vararg terms: String): Boolean =
+            searchQuery.isBlank() || terms.any { it.contains(searchQuery.trim(), ignoreCase = true) }
+
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawVerticalScrollbar(scrollState)
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 84.dp)
+                    .navigationBarsPadding()
+            ) {
             // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1130,6 +1147,54 @@ fun SettingsSheet(
                             modifier = Modifier.size(20.dp)
                         )
                     }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                    // Media & Streaming Row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .bouncyClick(cornerRadius = 12.dp) {
+                                triggerTapHaptic()
+                                isMediaSettingsOpen = true
+                            }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "Media & Streaming",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "SponsorBlock, YouTube dislike, DRM, background play & resolution",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.outlineVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
 
@@ -1276,6 +1341,93 @@ fun SettingsSheet(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
+            }
+
+            // Floating Settings Search Bar (Mimics address and tool bar UX, shrinks down as scrolled, animations & haptics)
+            val isScrollScrolled = scrollState.isScrollInProgress || scrollState.value > 50
+            val searchPillPaddingHorizontal by animateDpAsState(
+                targetValue = if (isScrollScrolled && !isSearchActive && searchQuery.isBlank()) 44.dp else 16.dp,
+                animationSpec = spring(stiffness = Spring.StiffnessLow, dampingRatio = Spring.DampingRatioMediumBouncy),
+                label = "SearchPillPadding"
+            )
+            val searchPillHeight by animateDpAsState(
+                targetValue = if (isScrollScrolled && !isSearchActive && searchQuery.isBlank()) 44.dp else 52.dp,
+                animationSpec = spring(stiffness = Spring.StiffnessLow),
+                label = "SearchPillHeight"
+            )
+
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = searchPillPaddingHorizontal, vertical = 10.dp)
+                    .fillMaxWidth()
+                    .height(searchPillHeight),
+                shape = RoundedCornerShape(26.dp),
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.95f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search Settings",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = if (isScrollScrolled && !isSearchActive) "Search..." else "Search settings...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = {
+                                searchQuery = it
+                                isSearchActive = true
+                                HapticsManager.performTick(context, settings.hapticIntensity)
+                            },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    if (searchQuery.isNotEmpty()) {
+                        BouncyIconButton(
+                            onClick = {
+                                triggerTapHaptic()
+                                searchQuery = ""
+                                isSearchActive = false
+                            },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear search",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1359,6 +1511,12 @@ fun SettingsSheet(
         visible = isSiteSettingsOpen,
         settings = settings,
         onDismiss = { isSiteSettingsOpen = false }
+    )
+
+    MediaSettingsSheet(
+        visible = isMediaSettingsOpen,
+        settings = settings,
+        onDismiss = { isMediaSettingsOpen = false }
     )
 
     DownloadSettingsSheet(
@@ -1884,6 +2042,9 @@ fun SettingsSheet(
 
     // Dialog for Selecting Home Destination
     if (showHomeDestinationDialog) {
+        var tempHomeType by remember(showHomeDestinationDialog) { mutableStateOf(settings.homeUrlType) }
+        var tempCustomUrl by remember(showHomeDestinationDialog) { mutableStateOf(settings.customHomeUrl) }
+
         androidx.compose.ui.window.Dialog(onDismissRequest = { showHomeDestinationDialog = false }) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
@@ -1917,28 +2078,24 @@ fun SettingsSheet(
                             .clip(RoundedCornerShape(12.dp))
                             .bouncyClick(cornerRadius = 12.dp) {
                                 triggerTapHaptic()
-                                settings.homeUrlType = "PANDA_HOME"
-                                settings.saveToPreferences(context)
-                                showHomeDestinationDialog = false
+                                tempHomeType = "PANDA_HOME"
                             }
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         RadioButton(
-                            selected = settings.homeUrlType == "PANDA_HOME",
+                            selected = tempHomeType == "PANDA_HOME",
                             onClick = {
                                 triggerTapHaptic()
-                                settings.homeUrlType = "PANDA_HOME"
-                                settings.saveToPreferences(context)
-                                showHomeDestinationDialog = false
+                                tempHomeType = "PANDA_HOME"
                             }
                         )
                         Column {
                             Text(
                                 text = "Panda Home Screen",
                                 style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (settings.homeUrlType == "PANDA_HOME") FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (tempHomeType == "PANDA_HOME") FontWeight.SemiBold else FontWeight.Normal,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
@@ -1956,28 +2113,24 @@ fun SettingsSheet(
                             .clip(RoundedCornerShape(12.dp))
                             .bouncyClick(cornerRadius = 12.dp) {
                                 triggerTapHaptic()
-                                settings.homeUrlType = "SEARCH_ENGINE"
-                                settings.saveToPreferences(context)
-                                showHomeDestinationDialog = false
+                                tempHomeType = "SEARCH_ENGINE"
                             }
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         RadioButton(
-                            selected = settings.homeUrlType == "SEARCH_ENGINE",
+                            selected = tempHomeType == "SEARCH_ENGINE",
                             onClick = {
                                 triggerTapHaptic()
-                                settings.homeUrlType = "SEARCH_ENGINE"
-                                settings.saveToPreferences(context)
-                                showHomeDestinationDialog = false
+                                tempHomeType = "SEARCH_ENGINE"
                             }
                         )
                         Column {
                             Text(
                                 text = "Default Search Engine",
                                 style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (settings.homeUrlType == "SEARCH_ENGINE") FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (tempHomeType == "SEARCH_ENGINE") FontWeight.SemiBold else FontWeight.Normal,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
@@ -1994,34 +2147,31 @@ fun SettingsSheet(
                             .clip(RoundedCornerShape(12.dp))
                             .bouncyClick(cornerRadius = 12.dp) {
                                 triggerTapHaptic()
-                                settings.homeUrlType = "CUSTOM"
-                                settings.saveToPreferences(context)
+                                tempHomeType = "CUSTOM"
                             }
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         RadioButton(
-                            selected = settings.homeUrlType == "CUSTOM",
+                            selected = tempHomeType == "CUSTOM",
                             onClick = {
                                 triggerTapHaptic()
-                                settings.homeUrlType = "CUSTOM"
-                                settings.saveToPreferences(context)
+                                tempHomeType = "CUSTOM"
                             }
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Custom Webpage",
                                 style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (settings.homeUrlType == "CUSTOM") FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (tempHomeType == "CUSTOM") FontWeight.SemiBold else FontWeight.Normal,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            if (settings.homeUrlType == "CUSTOM") {
+                            if (tempHomeType == "CUSTOM") {
                                 OutlinedTextField(
-                                    value = settings.customHomeUrl,
+                                    value = tempCustomUrl,
                                     onValueChange = {
-                                        settings.customHomeUrl = it
-                                        settings.saveToPreferences(context)
+                                        tempCustomUrl = it
                                     },
                                     singleLine = true,
                                     modifier = Modifier
@@ -2043,6 +2193,8 @@ fun SettingsSheet(
                         Button(
                             onClick = {
                                 triggerTapHaptic()
+                                settings.homeUrlType = tempHomeType
+                                settings.customHomeUrl = tempCustomUrl
                                 settings.saveToPreferences(context)
                                 showHomeDestinationDialog = false
                             },
@@ -2207,8 +2359,12 @@ fun SettingsSheet(
                             }
                         }
                     } else {
+                        val blockedTrackersListState = rememberLazyListState()
                         LazyColumn(
-                            modifier = Modifier.fillMaxWidth(),
+                            state = blockedTrackersListState,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .drawVerticalScrollbar(blockedTrackersListState),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(NetworkFilter.recentBlockedTrackers) { item ->

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -329,6 +330,42 @@ fun Modifier.drawVerticalScrollbar(
             // Sleek, compact thumb size that stays indicator-sized rather than giant
             val thumbHeight = (viewportLength * (viewportLength / totalContentHeight)).coerceIn(36.dp.toPx(), 72.dp.toPx())
             val thumbOffset = (scrollState.value.toFloat() / totalLength) * (viewportLength - thumbHeight)
+
+            drawRoundRect(
+                color = barColor,
+                topLeft = Offset(size.width - width.toPx() - paddingEnd.toPx(), thumbOffset),
+                size = Size(width.toPx(), thumbHeight),
+                cornerRadius = CornerRadius(width.toPx() / 2, width.toPx() / 2)
+            )
+        }
+    }
+}
+
+/**
+ * Renders a matching smooth vertical scrollbar for LazyColumn / LazyListState lists.
+ */
+fun Modifier.drawVerticalScrollbar(
+    lazyListState: LazyListState,
+    color: Color = Color.Unspecified,
+    width: Dp = 6.dp,
+    paddingEnd: Dp = 4.dp
+): Modifier = composed {
+    val barColor = if (color != Color.Unspecified) color else MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+    this.drawWithContent {
+        drawContent()
+        val layoutInfo = lazyListState.layoutInfo
+        val totalItems = layoutInfo.totalItemsCount
+        val visibleItems = layoutInfo.visibleItemsInfo
+        if (totalItems > 0 && visibleItems.isNotEmpty() && visibleItems.size < totalItems) {
+            val viewportLength = size.height
+            val firstVisibleIndex = lazyListState.firstVisibleItemIndex
+            val firstOffset = lazyListState.firstVisibleItemScrollOffset
+            val approxItemHeight = visibleItems.map { it.size }.average().toFloat().coerceAtLeast(1f)
+            val estimatedTotalHeight = totalItems * approxItemHeight
+            val scrollProgress = ((firstVisibleIndex * approxItemHeight + firstOffset) / estimatedTotalHeight).coerceIn(0f, 1f)
+
+            val thumbHeight = (viewportLength * (visibleItems.size.toFloat() / totalItems.toFloat())).coerceIn(36.dp.toPx(), 72.dp.toPx())
+            val thumbOffset = scrollProgress * (viewportLength - thumbHeight)
 
             drawRoundRect(
                 color = barColor,

@@ -388,69 +388,6 @@ fun SiteSettingsSheet(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    // Protected Content (Widevine DRM L1/L3)
-                    TriStatePermissionRow(
-                        icon = Icons.Rounded.Lock,
-                        title = "Protected Content (DRM)",
-                        subtitle = "Hardware Widevine L1/L3 encrypted media playback",
-                        state = siteSettings.protectedContent,
-                        onStateChange = {
-                            triggerTapHaptic()
-                            siteSettings.protectedContent = it
-                        }
-                    )
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-
-                    // Background Media Playback (Below Widevine DRM)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .bouncyClick(cornerRadius = 12.dp) {
-                                triggerTapHaptic()
-                                siteSettings.backgroundMediaPlay = !siteSettings.backgroundMediaPlay
-                            }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = "Background Play",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (siteSettings.backgroundMediaPlay) "Audio and video continue playing when tab or app is minimized" else "Media pauses when minimized or switching tabs",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = siteSettings.backgroundMediaPlay,
-                            onCheckedChange = {
-                                triggerTapHaptic()
-                                siteSettings.backgroundMediaPlay = it
-                            }
-                        )
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-
                     // Clipboard (Tri-state: Ask First [Default], Allowed, Blocked)
                     TriStatePermissionRow(
                         icon = Icons.Rounded.ContentPaste,

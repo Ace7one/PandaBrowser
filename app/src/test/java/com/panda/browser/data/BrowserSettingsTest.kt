@@ -10,8 +10,8 @@ class BrowserSettingsTest {
     @Test
     fun testPrivacyAndSecurityDefaults() {
         val settings = BrowserSettings()
-        // Default search engine is Google
-        assertEquals(SearchEngine.Google, settings.selectedSearchEngine)
+        // Default search engine is DuckDuckGo
+        assertEquals(SearchEngine.DuckDuckGo, settings.selectedSearchEngine)
 
         // Use notch area is OFF by default
         assertEquals(false, settings.useNotchArea)
@@ -155,13 +155,13 @@ class BrowserSettingsTest {
     @Test
     fun testPandaHomeScreenAndQuickLinks() {
         val settings = BrowserSettings()
-        // Default home url type
-        assertEquals("SEARCH_ENGINE", settings.homeUrlType)
-        assertTrue(settings.getEffectiveHomeUrl().contains("google.com"))
-
-        // Set to Panda Home
-        settings.homeUrlType = "PANDA_HOME"
+        // Default home url type is PANDA_HOME
+        assertEquals("PANDA_HOME", settings.homeUrlType)
         assertEquals("panda://home", settings.getEffectiveHomeUrl())
+
+        // Set to Search Engine
+        settings.homeUrlType = "SEARCH_ENGINE"
+        assertTrue(settings.getEffectiveHomeUrl().contains("duckduckgo.com"))
 
         // Panda home customization settings
         val home = settings.pandaHomeSettings

@@ -14,7 +14,7 @@ class TabManagerTest {
         assertEquals(1, manager.tabs.size)
         assertNotNull(manager.activeTab)
         assertEquals("Home", manager.activeTab?.title)
-        assertTrue(manager.activeTab?.url?.contains("google.com") == true)
+        assertEquals("panda://home", manager.activeTab?.url)
     }
 
     @Test
@@ -45,10 +45,10 @@ class TabManagerTest {
         assertEquals(1, manager.tabs.size)
         assertEquals(tab1Id, manager.activeTabId)
 
-        // Close remaining tab -> should auto-create a fresh home tab with default engine
+        // Close remaining tab -> should auto-create a fresh home tab
         manager.closeTab(tab1Id)
         assertEquals(1, manager.tabs.size)
-        assertTrue(manager.tabs.first().url.contains("google.com"))
+        assertEquals("panda://home", manager.tabs.first().url)
     }
 
     @Test
