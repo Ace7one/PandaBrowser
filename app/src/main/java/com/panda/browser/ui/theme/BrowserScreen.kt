@@ -45,8 +45,12 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import com.panda.browser.data.ToolbarPosition
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,6 +114,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -190,6 +195,7 @@ fun BrowserScreen(
 
     // Scroll state for shrinking toolbar & address bar
     var isToolbarCollapsed by remember { mutableStateOf(false) }
+    var isToolbarDismissed by remember { mutableStateOf(false) }
 
     // Address bar editing state vs display state
     var isEditingAddress by remember { mutableStateOf(false) }
@@ -387,16 +393,20 @@ fun BrowserScreen(
                 addRequestHeader("User-Agent", userAgent)
                 setDescription(if (isParallelDownload) "Parallel downloading $fileName" else "Downloading $fileName")
                 setTitle(fileName)
-                val notifVisibility = if (downloadSettings.showProgressNotification) {
-                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                } else {
-                    DownloadManager.Request.VISIBILITY_HIDDEN
-                }
+                val notifVisibility = DownloadManager.Request.VISIBILITY_HIDDEN
                 setNotificationVisibility(notifVisibility)
                 setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
             }
             val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             val downloadId = dm.enqueue(request)
+            if (downloadSettings.showProgressNotification) {
+                com.panda.browser.util.DownloadNotificationManager.trackDownload(
+                    context = context,
+                    downloadId = downloadId,
+                    fileName = fileName,
+                    initialTotalBytes = contentLength
+                )
+            }
             dbHelper.addDownload(
                 downloadId = downloadId,
                 fileName = fileName,
@@ -658,12 +668,16 @@ fun BrowserScreen(
                 .padding(innerPadding)
         ) {
             // 1. Fullscreen Hardware-Accelerated Multi-Tab Rendering Surface
+            val isToolbarAtTop = browserSettings.toolbarPosition == ToolbarPosition.TOP
             val webViewModifier = if (browserSettings.useNotchArea) {
-                Modifier.fillMaxSize()
+                Modifier
+                    .fillMaxSize()
+                    .then(if (isToolbarAtTop && !isToolbarDismissed && activeTab?.url != "panda://home") Modifier.padding(top = 64.dp) else Modifier)
             } else {
                 Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
+                    .then(if (isToolbarAtTop && !isToolbarDismissed && activeTab?.url != "panda://home") Modifier.padding(top = 64.dp) else Modifier)
             }
 
             if (activeTab != null) {
@@ -706,6 +720,7 @@ fun BrowserScreen(
                                                 isToolbarCollapsed = true
                                             } else if (delta < -20) {
                                                 isToolbarCollapsed = false
+                                                isToolbarDismissed = false
                                             }
                                         }
                                     },
@@ -775,20 +790,42 @@ fun BrowserScreen(
             }
         }
 
-            // 2. Floating Bottom Pill Toolbar (Shrinks on scroll with liquid smooth spring physics)
+            // 2. Floating Pill Toolbar (Shrinks on scroll with liquid smooth spring physics & slides off on dismiss)
             val pillPaddingHorizontal by animateDpAsState(
                 targetValue = if (isToolbarCollapsed && !isEditingAddress) 48.dp else 14.dp,
                 animationSpec = spring(stiffness = Spring.StiffnessLow, dampingRatio = Spring.DampingRatioMediumBouncy),
                 label = "PillPadding"
             )
 
+            val toolbarTranslationY by animateFloatAsState(
+                targetValue = if (isToolbarDismissed && !isEditingAddress) {
+                    if (isToolbarAtTop) -350f else 350f
+                } else 0f,
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+                label = "ToolbarDismissY"
+            )
+
             Surface(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                    .align(if (isToolbarAtTop) Alignment.TopCenter else Alignment.BottomCenter)
                     .imePadding()
-                    .navigationBarsPadding()
+                    .then(if (isToolbarAtTop) Modifier.statusBarsPadding() else Modifier.navigationBarsPadding())
                     .padding(horizontal = pillPaddingHorizontal, vertical = 10.dp)
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        translationY = toolbarTranslationY
+                    }
+                    .pointerInput(isToolbarAtTop) {
+                        detectVerticalDragGestures { _, dragAmount ->
+                            if (!isToolbarAtTop && dragAmount > 25f && !isEditingAddress) {
+                                isToolbarDismissed = true
+                                triggerTapHaptic()
+                            } else if (isToolbarAtTop && dragAmount < -25f && !isEditingAddress) {
+                                isToolbarDismissed = true
+                                triggerTapHaptic()
+                            }
+                        }
+                    }
                     .animateContentSize(spring(stiffness = Spring.StiffnessLow, dampingRatio = Spring.DampingRatioNoBouncy)),
                 shape = RoundedCornerShape(32.dp),
                 tonalElevation = 2.dp,
@@ -1249,6 +1286,50 @@ fun BrowserScreen(
                 }
             }
 
+            // Restore button when toolbar is dismissed (Option 4)
+            AnimatedVisibility(
+                visible = isToolbarDismissed && !isEditingAddress,
+                enter = fadeIn() + slideInVertically(initialOffsetY = { if (isToolbarAtTop) -it else it }),
+                exit = fadeOut() + slideOutVertically(targetOffsetY = { if (isToolbarAtTop) -it else it }),
+                modifier = Modifier
+                    .align(if (isToolbarAtTop) Alignment.TopCenter else Alignment.BottomCenter)
+                    .then(if (isToolbarAtTop) Modifier.statusBarsPadding() else Modifier.navigationBarsPadding())
+                    .padding(bottom = 8.dp, top = 8.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .height(30.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            triggerTapHaptic()
+                            isToolbarDismissed = false
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isToolbarAtTop) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
+                            contentDescription = "Restore Toolbar",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Show Toolbar",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
             // Floating Find on Page Search Bar
             AnimatedVisibility(
                 visible = isFindOnPageOpen,
@@ -1379,7 +1460,23 @@ fun BrowserScreen(
                 onCloseTab = { tabId ->
                     triggerTapHaptic()
                     tabManager.closeTab(tabId, fallbackUrl = browserSettings.getEffectiveHomeUrl())
+                    coroutineScope.launch {
+                        val result = snackbarHostState.showSnackbar(
+                            message = "Tab closed",
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Short
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            triggerTapHaptic()
+                            tabManager.undoCloseTab()
+                        }
+                    }
                 },
+                onUndoCloseTab = {
+                    triggerTapHaptic()
+                    tabManager.undoCloseTab()
+                },
+                canUndoClose = tabManager.recentlyClosedTabs.isNotEmpty(),
                 onCloseAllTabs = {
                     triggerTapHaptic()
                     if (browserSettings.closeAllTabsAction == "EXIT_BROWSER") {
@@ -2384,7 +2481,8 @@ private fun createConfiguredWebView(
 
                 // Check ping/beacon requests
                 if (NetworkFilter.isPingOrBeacon(request)) {
-                    val count = blockedCounter.incrementAndGet()
+                    blockedCounter.incrementAndGet()
+                    NetworkFilter.recordBlockedItem(request.url.toString())
                     val now = System.currentTimeMillis()
                     if (now - lastBlockedFlushTime > 500L) {
                         lastBlockedFlushTime = now
@@ -2395,7 +2493,8 @@ private fun createConfiguredWebView(
 
                 // Rapid signature check for known third-party ad scripts and video ad streams
                 if (NetworkFilter.isAdOrVideoTrackerPath(request.url?.path)) {
-                    val count = blockedCounter.incrementAndGet()
+                    blockedCounter.incrementAndGet()
+                    NetworkFilter.recordBlockedItem(request.url.toString())
                     val now = System.currentTimeMillis()
                     if (now - lastBlockedFlushTime > 500L) {
                         lastBlockedFlushTime = now
@@ -2406,7 +2505,8 @@ private fun createConfiguredWebView(
 
                 // Third-party zero-allocation backward index scan
                 if (NetworkFilter.isHostBlocked(host, browserSettings.trackingPreventionLevel)) {
-                    val count = blockedCounter.incrementAndGet()
+                    blockedCounter.incrementAndGet()
+                    NetworkFilter.recordBlockedItem(request.url.toString())
                     val now = System.currentTimeMillis()
                     if (now - lastBlockedFlushTime > 500L) {
                         lastBlockedFlushTime = now

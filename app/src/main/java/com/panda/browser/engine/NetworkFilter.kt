@@ -1,5 +1,7 @@
 package com.panda.browser.engine
 
+import android.os.Handler
+import android.os.Looper
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import androidx.compose.runtime.mutableStateListOf
@@ -319,6 +321,7 @@ object NetworkFilter {
      * Observable list of recently intercepted and blocked ad and tracker requests for UI inspection.
      */
     val recentBlockedTrackers = mutableStateListOf<BlockedTrackerItem>()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     fun recordBlockedItem(url: String) {
         val host = extractHost(url) ?: return
@@ -330,10 +333,12 @@ object NetworkFilter {
             host.contains("facebook") || host.contains("tiktok") || host.contains("twitter") || host.contains("linkedin") -> "Social Widget"
             else -> "Tracker / Telemetry"
         }
-        if (recentBlockedTrackers.none { it.domain == host }) {
-            recentBlockedTrackers.add(0, BlockedTrackerItem(domain = host, url = url, category = category))
-            if (recentBlockedTrackers.size > 50) {
-                recentBlockedTrackers.removeAt(recentBlockedTrackers.lastIndex)
+        mainHandler.post {
+            if (recentBlockedTrackers.none { it.domain == host }) {
+                recentBlockedTrackers.add(0, BlockedTrackerItem(domain = host, url = url, category = category))
+                if (recentBlockedTrackers.size > 50) {
+                    recentBlockedTrackers.removeAt(recentBlockedTrackers.lastIndex)
+                }
             }
         }
     }

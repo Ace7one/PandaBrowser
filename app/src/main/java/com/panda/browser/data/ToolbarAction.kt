@@ -29,3 +29,9 @@ enum class ToolbarAction(val id: String, val title: String) {
         )
     }
 }
+
+enum class ToolbarPosition(val id: String, val title: String) {
+    BOTTOM("BOTTOM", "Bottom (Thumb-friendly)"),
+    TOP("TOP", "Top (Classic)")
+}
+

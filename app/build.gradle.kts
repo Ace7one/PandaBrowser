@@ -13,8 +13,8 @@ android {
         applicationId = "com.panda.browser"
         minSdk = 31
         targetSdk = 37
-        versionCode = 31
-        versionName = "1.2.2 Alpha"
+        versionCode = 32
+        versionName = "1.3.0 Alpha"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

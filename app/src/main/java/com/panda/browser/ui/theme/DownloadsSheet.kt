@@ -48,6 +48,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.dp
 import com.panda.browser.data.BrowserDatabaseHelper
 import com.panda.browser.data.DownloadItem
@@ -89,48 +91,61 @@ fun DownloadsSheet(
         refresh()
     }
 
-    // Live polling of active download speed & progress
+    // Live polling of active download speed & progress with IO execution & EMA smoothing
     LaunchedEffect(visible) {
         var lastPollTime = System.currentTimeMillis()
         while (isActive) {
+            delay(1200)
             val now = System.currentTimeMillis()
             val timeDeltaSec = (now - lastPollTime).coerceAtLeast(1) / 1000.0
             lastPollTime = now
 
-            for (item in downloadsList) {
-                if (item.downloadId > 0) {
-                    val query = DownloadManager.Query().setFilterById(item.downloadId)
-                    val cursor = try {
-                        downloadManager.query(query)
-                    } catch (_: Exception) {
-                        null
-                    }
+            withContext(Dispatchers.IO) {
+                for (item in downloadsList) {
+                    if (item.downloadId > 0) {
+                        val query = DownloadManager.Query().setFilterById(item.downloadId)
+                        val cursor = try {
+                            downloadManager.query(query)
+                        } catch (_: Exception) {
+                            null
+                        }
 
-                    cursor?.use {
-                        if (it.moveToFirst()) {
-                            val bytesCol = it.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                            val totalCol = it.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-                            val statusCol = it.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                        cursor?.use {
+                            if (it.moveToFirst()) {
+                                val bytesCol = it.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                                val totalCol = it.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                                val statusCol = it.getColumnIndex(DownloadManager.COLUMN_STATUS)
 
-                            val bytes = if (bytesCol >= 0) it.getLong(bytesCol) else 0L
-                            val total = if (totalCol >= 0) it.getLong(totalCol) else item.fileSize
-                            val status = if (statusCol >= 0) it.getInt(statusCol) else 0
+                                val bytes = if (bytesCol >= 0) it.getLong(bytesCol) else 0L
+                                val total = if (totalCol >= 0) it.getLong(totalCol).takeIf { t -> t > 0 } ?: item.fileSize else item.fileSize
+                                val status = if (statusCol >= 0) it.getInt(statusCol) else 0
 
-                            val prevBytes = activeStats[item.downloadId]?.downloadedBytes ?: 0L
-                            val speed = ((bytes - prevBytes).coerceAtLeast(0) / timeDeltaSec).toLong()
+                                val prevStats = activeStats[item.downloadId]
+                                val prevBytes = prevStats?.downloadedBytes ?: 0L
+                                val prevSpeed = prevStats?.speedBps ?: 0L
 
-                            activeStats[item.downloadId] = ActiveDownloadStats(
-                                downloadedBytes = bytes,
-                                totalBytes = total,
-                                speedBps = speed,
-                                isRunning = status == DownloadManager.STATUS_RUNNING,
-                                isSuccessful = status == DownloadManager.STATUS_SUCCESSFUL
-                            )
+                                val deltaBytes = (bytes - prevBytes).coerceAtLeast(0)
+                                val rawSpeed = if (deltaBytes > 0) (deltaBytes / timeDeltaSec).toLong() else 0L
+                                val smoothedSpeed = if (rawSpeed > 0) {
+                                    if (prevSpeed > 0) (prevSpeed * 0.6 + rawSpeed * 0.4).toLong() else rawSpeed
+                                } else {
+                                    if (status == DownloadManager.STATUS_RUNNING) (prevSpeed * 0.65).toLong() else 0L
+                                }
+
+                                withContext(Dispatchers.Main) {
+                                    activeStats[item.downloadId] = ActiveDownloadStats(
+                                        downloadedBytes = bytes,
+                                        totalBytes = total,
+                                        speedBps = smoothedSpeed,
+                                        isRunning = status == DownloadManager.STATUS_RUNNING,
+                                        isSuccessful = status == DownloadManager.STATUS_SUCCESSFUL
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
-            delay(700)
         }
     }
 
@@ -340,15 +355,17 @@ fun DownloadsSheet(
                                                     // Resume download
                                                     try {
                                                         val req = DownloadManager.Request(android.net.Uri.parse(item.url)).apply {
-                                                            setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                                            setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
                                                             setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, item.fileName)
                                                         }
                                                         val newId = downloadManager.enqueue(req)
+                                                        com.panda.browser.util.DownloadNotificationManager.trackDownload(context, newId, item.fileName, item.fileSize)
                                                         dbHelper.updateDownloadStatus(item.id, "Downloading...", newId)
                                                     } catch (_: Exception) {}
                                                 } else {
                                                     // Pause / Halt active download
                                                     if (item.downloadId > 0) {
+                                                        com.panda.browser.util.DownloadNotificationManager.cancelNotification(context, item.downloadId)
                                                         try {
                                                             downloadManager.remove(item.downloadId)
                                                         } catch (_: Exception) {}
@@ -371,6 +388,7 @@ fun DownloadsSheet(
                                     BouncyIconButton(
                                         onClick = {
                                             if (item.downloadId > 0) {
+                                                com.panda.browser.util.DownloadNotificationManager.cancelNotification(context, item.downloadId)
                                                 try {
                                                     downloadManager.remove(item.downloadId)
                                                 } catch (_: Exception) {}

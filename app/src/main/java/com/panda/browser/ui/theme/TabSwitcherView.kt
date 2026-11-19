@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
@@ -108,6 +109,8 @@ fun TabSwitcherView(
     onSelectTab: (String) -> Unit,
     onCloseTab: (String) -> Unit,
     onCloseAllTabs: () -> Unit,
+    onUndoCloseTab: () -> Unit = {},
+    canUndoClose: Boolean = false,
     onArchiveTab: (String) -> Unit = {},
     onUnarchiveTab: (String, Boolean) -> Unit = { _, _ -> },
     onCloseArchivedTab: (String) -> Unit = {},
@@ -324,6 +327,28 @@ fun TabSwitcherView(
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold
                             )
+                        }
+
+                        // Undo button when a tab was recently closed
+                        if (canUndoClose) {
+                            FilledTonalButton(
+                                onClick = onUndoCloseTab,
+                                shape = RoundedCornerShape(24.dp),
+                                modifier = Modifier.height(48.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Undo,
+                                    contentDescription = "Undo",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Undo",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
 
                         // Bottom Right: Large New Tab button in Material You primary color

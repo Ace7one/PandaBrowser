@@ -202,6 +202,9 @@ class BrowserSettings {
         }
     }
 
+    // Toolbar Placement: BOTTOM (Default, thumb-friendly) vs TOP (Classic, avoids blocking bottom site modals)
+    var toolbarPosition by mutableStateOf(ToolbarPosition.BOTTOM)
+
     // Dynamic toolbar actions
     val toolbarActions = mutableStateListOf<ToolbarAction>().apply {
         addAll(ToolbarAction.defaultActions)
@@ -431,6 +434,10 @@ class BrowserSettings {
         homeUrlType = prefs.getString("home_url_type", homeUrlType) ?: homeUrlType
         customHomeUrl = prefs.getString("custom_home_url", customHomeUrl) ?: customHomeUrl
 
+        // Toolbar position
+        val savedPos = prefs.getString("toolbar_position", ToolbarPosition.BOTTOM.id)
+        toolbarPosition = ToolbarPosition.entries.find { it.id == savedPos } ?: ToolbarPosition.BOTTOM
+
         // Toolbar actions
         val savedActions = prefs.getString("toolbar_actions_csv", null)
         if (savedActions != null) {
@@ -604,6 +611,7 @@ class BrowserSettings {
             putString("home_url_type", homeUrlType)
             putString("custom_home_url", customHomeUrl)
 
+            putString("toolbar_position", toolbarPosition.id)
             putString("toolbar_actions_csv", toolbarActions.joinToString(",") { it.id })
 
             putBoolean("home_show_clock_date", pandaHomeSettings.showClockAndDate)

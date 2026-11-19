@@ -96,9 +96,37 @@ class TabManager(initialHomeUrl: String = "panda://home") {
         return newTab
     }
 
+    data class ClosedTabInfo(
+        val tab: BrowserTab,
+        val index: Int
+    )
+
+    val recentlyClosedTabs = mutableStateListOf<ClosedTabInfo>()
+
+    fun undoCloseTab(): BrowserTab? {
+        if (recentlyClosedTabs.isEmpty()) return null
+        val closedInfo = recentlyClosedTabs.removeAt(recentlyClosedTabs.lastIndex)
+        val restoredIndex = closedInfo.index.coerceAtLeast(0).coerceAtMost(tabs.size)
+        val restoredTab = closedInfo.tab.copy(
+            id = java.util.UUID.randomUUID().toString(),
+            loadProgress = 0
+        )
+        tabs.add(restoredIndex, restoredTab)
+        activeTabId = restoredTab.id
+        recordAccess(restoredTab.id)
+        updateRendererPrioritiesAndRaster()
+        return restoredTab
+    }
+
     fun closeTab(tabId: String, fallbackUrl: String? = null) {
         val index = tabs.indexOfFirst { it.id == tabId }
         if (index == -1) return
+
+        val targetTab = tabs[index]
+        recentlyClosedTabs.add(ClosedTabInfo(tab = targetTab, index = index))
+        if (recentlyClosedTabs.size > 20) {
+            recentlyClosedTabs.removeAt(0)
+        }
 
         accessOrder.remove(tabId)
 

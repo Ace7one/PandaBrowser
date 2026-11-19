@@ -96,6 +96,7 @@ object SettingsBackupManager {
                     put("cookie_policy", settings.cookiePolicy.name)
                     put("home_url_type", settings.homeUrlType)
                     put("custom_home_url", settings.customHomeUrl)
+                    put("toolbar_position", settings.toolbarPosition.id)
                     put("use_notch_area", settings.useNotchArea)
                     put("hide_status_bar_in_webpage", settings.hideStatusBarInWebpage)
                     put("selected_language_code", settings.selectedLanguageCode)
@@ -284,6 +285,10 @@ object SettingsBackupManager {
                 }
                 if (gen.has("home_url_type")) settings.homeUrlType = gen.getString("home_url_type")
                 if (gen.has("custom_home_url")) settings.customHomeUrl = gen.getString("custom_home_url")
+                if (gen.has("toolbar_position")) {
+                    val pos = gen.getString("toolbar_position")
+                    settings.toolbarPosition = ToolbarPosition.entries.find { it.id == pos } ?: ToolbarPosition.BOTTOM
+                }
                 if (gen.has("use_notch_area")) settings.useNotchArea = gen.getBoolean("use_notch_area")
                 if (gen.has("hide_status_bar_in_webpage")) settings.hideStatusBarInWebpage = gen.getBoolean("hide_status_bar_in_webpage")
                 if (gen.has("selected_language_code")) settings.selectedLanguageCode = gen.getString("selected_language_code")
