@@ -354,6 +354,16 @@ fun SettingsSheet(
         val showAbout = matchesSearch("about", "about panda", "version", "agnish chatterjee", "developer", "licenses", "legal")
         val hasAnyMatch = showShield || showDownloads || showBrowsing || showSearchNav || showPrivacySec || showDisplay || showBackup || showAbout
 
+        androidx.compose.runtime.LaunchedEffect(hasAnyMatch, searchQuery) {
+            if (searchQuery.isNotBlank()) {
+                if (hasAnyMatch) {
+                    HapticsManager.performTap(context, settings.hapticIntensity)
+                } else {
+                    HapticsManager.performBoundary(context, settings.hapticIntensity)
+                }
+            }
+        }
+
         Box(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier

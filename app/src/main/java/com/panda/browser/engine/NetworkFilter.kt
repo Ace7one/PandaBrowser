@@ -270,10 +270,16 @@ object NetworkFilter {
     fun shouldBlockRequest(url: String, level: TrackingPreventionLevel = TrackingPreventionLevel.BALANCED): Boolean {
         val host = extractHost(url) ?: return false
 
-        // Fast-path: YouTube ad networks and stats beacons
+        // Fast-path: YouTube ad networks, trackers, and stats beacons
         if (host.endsWith("youtube.com") || host == "youtube.com") {
             val path = url.substringAfter("://").substringAfter("/", "")
-            if (path.startsWith("pagead") || path.startsWith("api/stats/ads")) {
+            if (path.startsWith("pagead") ||
+                path.startsWith("api/stats/ads") ||
+                path.startsWith("ptracking") ||
+                path.contains("/ad_break") ||
+                path.contains("/get_midroll_info") ||
+                path.startsWith("youtubei/v1/player/ad_break")
+            ) {
                 return true
             }
         }

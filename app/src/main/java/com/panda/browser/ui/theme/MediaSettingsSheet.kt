@@ -463,12 +463,13 @@ fun MediaSettingsSheet(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    val wifiOptions = listOf("Auto", "2160p (4K)", "1440p", "1080p", "720p", "480p")
+                    val wifiRow1 = listOf("Auto", "2160p (4K)", "1440p")
+                    val wifiRow2 = listOf("1080p", "720p", "480p")
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        wifiOptions.take(4).forEach { res ->
+                        wifiRow1.forEach { res ->
                             val isSelected = settings.youtubeWifiResolution == res
                             FilterChip(
                                 selected = isSelected,
@@ -477,19 +478,21 @@ fun MediaSettingsSheet(
                                     settings.youtubeWifiResolution = res
                                     settings.saveToPreferences(context)
                                 },
-                                label = { Text(res, fontSize = 11.sp) },
+                                label = { Text(res, fontSize = 11.sp, maxLines = 1, softWrap = false) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
+                                ),
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.height(4.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        wifiOptions.drop(4).forEach { res ->
+                        wifiRow2.forEach { res ->
                             val isSelected = settings.youtubeWifiResolution == res
                             FilterChip(
                                 selected = isSelected,
@@ -498,16 +501,17 @@ fun MediaSettingsSheet(
                                     settings.youtubeWifiResolution = res
                                     settings.saveToPreferences(context)
                                 },
-                                label = { Text(res, fontSize = 11.sp) },
+                                label = { Text(res, fontSize = 11.sp, maxLines = 1, softWrap = false) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
+                                ),
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     // Cellular Resolution
                     Text(
@@ -517,12 +521,13 @@ fun MediaSettingsSheet(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    val cellularOptions = listOf("Auto", "1080p", "720p", "480p", "360p")
+                    val cellularRow1 = listOf("Auto", "1080p", "720p")
+                    val cellularRow2 = listOf("480p", "360p")
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        cellularOptions.forEach { res ->
+                        cellularRow1.forEach { res ->
                             val isSelected = settings.youtubeCellularResolution == res
                             FilterChip(
                                 selected = isSelected,
@@ -531,11 +536,35 @@ fun MediaSettingsSheet(
                                     settings.youtubeCellularResolution = res
                                     settings.saveToPreferences(context)
                                 },
-                                label = { Text(res, fontSize = 11.sp) },
+                                label = { Text(res, fontSize = 11.sp, maxLines = 1, softWrap = false) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        cellularRow2.forEach { res ->
+                            val isSelected = settings.youtubeCellularResolution == res
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    triggerTap()
+                                    settings.youtubeCellularResolution = res
+                                    settings.saveToPreferences(context)
+                                },
+                                label = { Text(res, fontSize = 11.sp, maxLines = 1, softWrap = false) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }

@@ -361,8 +361,9 @@ fun Modifier.drawVerticalScrollbar(
             val firstVisibleIndex = lazyListState.firstVisibleItemIndex
             val firstOffset = lazyListState.firstVisibleItemScrollOffset
             val approxItemHeight = visibleItems.map { it.size }.average().toFloat().coerceAtLeast(1f)
-            val estimatedTotalHeight = totalItems * approxItemHeight
-            val scrollProgress = ((firstVisibleIndex * approxItemHeight + firstOffset) / estimatedTotalHeight).coerceIn(0f, 1f)
+            val maxScrollableIndex = (totalItems - visibleItems.size).coerceAtLeast(1)
+            val currentScrollIndex = (firstVisibleIndex.toFloat() + (firstOffset.toFloat() / approxItemHeight)).coerceAtLeast(0f)
+            val scrollProgress = (currentScrollIndex / maxScrollableIndex.toFloat()).coerceIn(0f, 1f)
 
             val thumbHeight = (viewportLength * (visibleItems.size.toFloat() / totalItems.toFloat())).coerceIn(36.dp.toPx(), 72.dp.toPx())
             val thumbOffset = scrollProgress * (viewportLength - thumbHeight)

@@ -390,12 +390,20 @@ fun BrowserScreen(
             val downloadSettings = browserSettings.downloadSettings
             val isParallelDownload = downloadSettings.parallelDownloading
             val request = DownloadManager.Request(Uri.parse(url)).apply {
-                setMimeType(mimetype)
-                addRequestHeader("User-Agent", userAgent)
+                if (mimetype.isNotBlank()) {
+                    setMimeType(mimetype)
+                }
+                if (userAgent.isNotBlank()) {
+                    addRequestHeader("User-Agent", userAgent)
+                }
+                val cookies = android.webkit.CookieManager.getInstance().getCookie(url)
+                if (!cookies.isNullOrBlank()) {
+                    addRequestHeader("Cookie", cookies)
+                }
+                addRequestHeader("Referer", url)
                 setDescription(if (isParallelDownload) "Parallel downloading $fileName" else "Downloading $fileName")
                 setTitle(fileName)
-                val notifVisibility = DownloadManager.Request.VISIBILITY_HIDDEN
-                setNotificationVisibility(notifVisibility)
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
             }
             val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
@@ -420,7 +428,11 @@ fun BrowserScreen(
             coroutineScope.launch {
                 snackbarHostState.showSnackbar(mode, duration = SnackbarDuration.Short)
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar("Failed to start download: ${e.message}", duration = SnackbarDuration.Short)
+            }
+        }
     }
 
     // Download completion listener: triggers haptic pulse and automatically opens file if enabled
@@ -2268,6 +2280,50 @@ private fun injectMediaEnhancements(
 
     // 2. YouTube Specific Enhancements
     if (isYouTube) {
+        // High-Performance YouTube Video Start & Pre-roll Ad Nuker
+        jsBuilder.append("""
+            if (!window.__panda_yt_adnuker) {
+                window.__panda_yt_adnuker = true;
+                try {
+                    var style = document.createElement('style');
+                    style.id = 'panda-yt-ad-style';
+                    style.textContent = '.ad-showing video, .ad-interrupting video { visibility: hidden !important; } .ytp-ad-overlay-container, .ytp-ad-message-container, .ytp-ad-player-overlay, .ytp-ad-player-overlay-layout, ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer, ytm-promoted-sparkles-web-renderer, ytd-promoted-sparkles-web-renderer, #player-ads, .video-ads.ytp-ad-module, .ytp-ad-action-interstitial, ytd-banner-promo-renderer, ytm-promoted-video-renderer { display: none !important; }';
+                    (document.head || document.documentElement).appendChild(style);
+                } catch(_) {}
+
+                try {
+                    if (window.ytInitialPlayerResponse && window.ytInitialPlayerResponse.adPlacements) {
+                        window.ytInitialPlayerResponse.adPlacements = [];
+                    }
+                } catch(_) {}
+
+                function checkAndNukeAds() {
+                    var player = document.querySelector('.html5-video-player, #movie_player');
+                    var isAdActive = player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'));
+                    var adOverlay = document.querySelector('.ytp-ad-player-overlay, .ytp-ad-player-overlay-layout, .ad-created');
+                    var video = document.querySelector('video');
+
+                    if (isAdActive || adOverlay) {
+                        if (video) {
+                            video.muted = true;
+                            if (isFinite(video.duration) && video.duration > 0) {
+                                video.currentTime = video.duration + 1;
+                            }
+                            video.playbackRate = 16.0;
+                        }
+                        var skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .ytp-ad-skip-button-slot button, .videoAdUiSkipButton');
+                        if (skipBtn) {
+                            skipBtn.click();
+                        }
+                    }
+                }
+
+                setInterval(checkAndNukeAds, 120);
+                document.addEventListener('timeupdate', checkAndNukeAds, true);
+                document.addEventListener('play', checkAndNukeAds, true);
+            }
+        """.trimIndent()).append("\n")
+
         if (browserSettings.isSponsorBlockEnabled) {
             val showMarkers = browserSettings.sponsorBlockShowMarkers
             val showNotice = browserSettings.sponsorBlockShowNotice
