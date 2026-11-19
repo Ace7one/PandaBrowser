@@ -220,7 +220,7 @@ fun AboutSheet(
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                     ) {
                         Text(
-                            text = "Version 1.4.x (Alpha)",
+                            text = "Version 2.0.0",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,

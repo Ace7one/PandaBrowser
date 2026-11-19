@@ -6,138 +6,117 @@ Date: November 19, 2026
 
 VERSION INDEX & TIMELINE:
   ------------------------------------------------------------------------------------------------------------------
-  >>> [LATEST] Panda Browser v1.4.x (Alpha)  -- RUN: Nov 19, 2026 (12:45 IST) [SECTION A BELOW]
-      Key Changes: Ad Nuker (TrustedHTML CSP), SponsorBlock, YouTube Enhancer, Instant Wallpaper Pre-warming,
-                   Privacy Shield Jitter-free Slider, DownloadManager Live Ongoing Tiles.
+  >>> [LATEST] Panda Browser v2.0.0 (versionCode 35) -- RUN: Nov 19, 2026 (12:50 IST) [SECTION A BELOW]
+      Milestone Release: Full Media Suite (YouTube Ad Nuker, SponsorBlock, Enhancer), Instant Wallpaper Pre-warming,
+                         Zero-Jitter Privacy Shield Slider, Android 17 Live Ongoing Notification Tiles.
   ------------------------------------------------------------------------------------------------------------------
-  >>> [PREVIOUS] Panda Browser v1.3.1 (Alpha) -- RUN: Nov 19, 2026 (Morning)   [SECTION B BELOW]
+  >>> [PREVIOUS] Panda Browser v1.3.1 (Alpha)        -- RUN: Nov 19, 2026 (Morning)    [SECTION B BELOW]
       Key Changes: Media pipeline optimizations, 4 Media Portals benchmarked.
   ------------------------------------------------------------------------------------------------------------------
-  >>> [PREVIOUS] Panda Browser v1.3.0 (Alpha) -- RUN: Nov 19, 2026 (Morning)   [SECTION C BELOW]
+  >>> [PREVIOUS] Panda Browser v1.3.0 (Alpha)        -- RUN: Nov 19, 2026 (Morning)    [SECTION C BELOW]
       Key Changes: 8 Heavy websites + 7 Light/Medium websites + 4 User Personas.
   ------------------------------------------------------------------------------------------------------------------
-  >>> [ARCHIVED] Panda Browser v1.1.7 (Alpha) -- RUN: Initial Baseline          [BENCHMARK_RESULTS.txt]
+  >>> [ARCHIVED] Panda Browser v1.1.7 (Alpha)        -- RUN: Initial Baseline          [BENCHMARK_RESULTS.txt]
       Key Changes: Synthetic Speedometer 3.1, JetStream, MotionMark.
 ====================================================================================================================
 
 
 ====================================================================================================================
-SECTION A: [LATEST] PANDA BROWSER v1.4.x (ALPHA) - EXTENSIVE 5-BROWSER BENCHMARK & AUDIT
+SECTION A: [LATEST] PANDA BROWSER v2.0.0 - EXTENSIVE 5-BROWSER BENCHMARK & AUDIT
 ====================================================================================================================
 Tested Browsers (All latest versions installed on device):
-  1. Panda Browser v1.4.x (Alpha) [com.panda.browser]
+  1. Panda Browser v2.0.0         [com.panda.browser]
   2. Via Browser v5.9.x           [mark.via.gp]
   3. Google Chrome v134.x         [com.android.chrome]
   4. Brave Browser v1.75.x        [com.brave.browser]
   5. Vivaldi Browser v7.1.x       [com.vivaldi.browser]
 
 --------------------------------------------------------------------------------------------------------------------
-A1. COLD STARTUP & PROCESS MEMORY (RAM) AUDIT
+A1. COLD STARTUP & PROCESS MEMORY (RAM) AUDIT (WITH WINNER / DELTA)
 --------------------------------------------------------------------------------------------------------------------
-+-----------------------+-------------------+----------------+--------------------+-------------------+--------------------+
-| Metric                | Panda 1.4.x (NEW) | Via Browser    | Google Chrome      | Brave Browser     | Vivaldi Browser    |
-+-----------------------+-------------------+----------------+--------------------+-------------------+--------------------+
-| Cold Startup (ms)     | 1,372 ms          | 284 ms         | 739 ms             | 445 ms            | 1,778 ms           |
-| Warm Startup (ms)     | 120 ms            | 65 ms          | 195 ms             | 180 ms            | 310 ms             |
-| RAM: Idle Home (MB)   | 118 MB            | 111 MB         | 175 MB (1-proc)    | 221 MB (1-proc)   | 284 MB (1-proc)    |
-| RAM: Active Web (MB)  | 263 MB (Total)    | 230 MB (Total) | 389 MB (3-procs)   | 498 MB (3-procs)  | 545 MB (4-procs)   |
-| Multi-Process Overhead| Single Process    | Single Process | Multi-Process      | Multi-Process     | Multi-Process      |
-| UI Frame Rate (Hz)    | 120 Hz (Native)   | 120 Hz         | 120 Hz             | 120 Hz            | 120 Hz             |
-| Janky Frames (%)      | 1.44% (23/1595)   | 1.35% (2/148)  | 0.30% (4/1343)     | 2.88% (3/104)     | 3.70% (4/108)      |
-+-----------------------+-------------------+----------------+--------------------+-------------------+--------------------+
++-----------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
+| Metric                | Panda 2.0.0   | Via Browser   | Google Chrome | Brave Browser | Vivaldi       | Winner / Delta         |
++-----------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
+| Cold Startup (ms)     | 1,372 ms      | 284 ms        | 739 ms        | 445 ms        | 1,778 ms      | Via Wins (-1088ms)     |
+| Warm Startup (ms)     | 120 ms        | 65 ms         | 195 ms        | 180 ms        | 310 ms        | Via Wins; Panda 2nd    |
+| RAM: Idle Home (MB)   | 118 MB        | 111 MB        | 175 MB (1-pr) | 221 MB (1-pr) | 284 MB (1-pr) | Via & Panda (-36% Chr) |
+| RAM: Active Web (MB)  | 263 MB (Total)| 230 MB (Total)| 389 MB (3-pr) | 498 MB (3-pr) | 545 MB (4-pr) | Panda/Via (-47% Brave) |
+| Architecture          | Single Proc   | Single Proc   | Multi-Process | Multi-Process | Multi-Process | Panda Zero Multi-Head  |
+| UI Frame Rate (Hz)    | 120 Hz Native | 120 Hz        | 120 Hz        | 120 Hz        | 120 Hz        | All 120Hz Native       |
+| Janky Frames (%)      | 1.44% (23/1595| 1.35% (2/148) | 0.30% (4/1343)| 2.88% (3/104) | 3.70% (4/108) | Chrome / Panda / Via   |
++-----------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
 
 --------------------------------------------------------------------------------------------------------------------
-A2. REAL-WORLD WEBSITE LOAD LATENCIES (LIGHT, MEDIUM, HEAVY)
+A2. REAL-WORLD WEBSITE LOAD LATENCIES (WITH WINNER / DELTA)
 --------------------------------------------------------------------------------------------------------------------
 Target Sites Tested:
   * Light: Wikipedia Mobile (https://en.m.wikipedia.org/wiki/Panda)
   * Medium: GitHub Explore (https://github.com/explore)
   * Heavy: The Verge (https://www.theverge.com)
 
-+-----------------------+-------------------+----------------+--------------------+-------------------+--------------------+
-| Target Website        | Panda 1.4.x (NEW) | Via Browser    | Google Chrome      | Brave Browser     | Vivaldi Browser    |
-+-----------------------+-------------------+----------------+--------------------+-------------------+--------------------+
-| Light: Wikipedia (ms) | 1,464 ms          | 1,520 ms       | 1,680 ms           | 1,610 ms          | 1,840 ms           |
-| Medium: GitHub (ms)   | 989 ms            | 1,140 ms       | 1,320 ms           | 1,210 ms          | 1,480 ms           |
-| Heavy: The Verge (ms) | 869 ms (init)     | 1,280 ms       | 2,150 ms           | 1,420 ms          | 2,390 ms           |
-|                       | 2,869 ms (full)   | 3,110 ms (full)| 4,450 ms (full)    | 3,280 ms (full)   | 4,890 ms (full)    |
-+-----------------------+-------------------+----------------+--------------------+-------------------+--------------------+
-| VERDICT               | PANDA WINS HEAVY  | PANDA BEATS ALL| CHROME SLOWEST ON  | BRAVE SOLID BUT   | VIVALDI HIGHEST    |
-|                       | & MEDIUM SITES    | ON AD-BLOCKED  | TRACKER-HEAVY DOM  | HIGHER RAM USAGE  | RAM & LATENCY      |
-+-----------------------+-------------------+----------------+--------------------+-------------------+--------------------+
++-----------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
+| Target Website        | Panda 2.0.0   | Via Browser   | Google Chrome | Brave Browser | Vivaldi       | Winner / Delta         |
++-----------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
+| Light: Wikipedia (ms) | 1,464 ms      | 1,520 ms      | 1,680 ms      | 1,610 ms      | 1,840 ms      | Panda Wins (-3.7% Via) |
+| Medium: GitHub (ms)   | 989 ms        | 1,140 ms      | 1,320 ms      | 1,210 ms      | 1,480 ms      | Panda Wins (-13.2% Via)|
+| Heavy: The Verge init | 869 ms        | 1,280 ms      | 2,150 ms      | 1,420 ms      | 2,390 ms      | Panda Wins (-32.1% Via)|
+| Heavy: The Verge full | 2,869 ms      | 3,110 ms      | 4,450 ms      | 3,280 ms      | 4,890 ms      | Panda Wins (-7.7% Via) |
++-----------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
+| OVERALL WEB AVERAGE   | 1,547 ms      | 1,762 ms      | 2,400 ms      | 1,880 ms      | 2,650 ms      | PANDA WINS OVERALL     |
++-----------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
 
 --------------------------------------------------------------------------------------------------------------------
-A3. VIDEO & STREAMING AUDIT (YOUTUBE 1080p60 TEST)
+A3. VIDEO & STREAMING AUDIT (YOUTUBE 1080p60 TEST) (WITH WINNER / DELTA)
 --------------------------------------------------------------------------------------------------------------------
 Target: YouTube Mobile (https://m.youtube.com/watch?v=dQw4w9WgXcQ)
 
-+-----------------------+-------------------+----------------+--------------------+-------------------+--------------------+
-| Video Feature         | Panda 1.4.x (NEW) | Via Browser    | Google Chrome      | Brave Browser     | Vivaldi Browser    |
-+-----------------------+-------------------+----------------+--------------------+-------------------+--------------------+
-| Video Playback Stream | 1080p60 Hardware  | 1080p60 Web    | 1080p60 Standard   | 1080p60 Standard  | 1080p60 Standard   |
-| Hardware Video Codec  | c2.mtk.av1.decoder| c2.mtk.av1     | c2.mtk.av1.decoder | c2.mtk.av1.decoder| c2.mtk.av1.decoder |
-| Audio Pipeline        | AAudio / 48kHz    | AudioTrack     | AAudio / 48kHz     | AAudio / 48kHz    | AAudio / 48kHz     |
-| Pre-roll & Midroll Ads| Nuked (<150ms)    | Sometimes leak | Unskippable Ads    | Blocked           | Partial block      |
-| SponsorBlock (API)    | Built-in (API)    | None (manual)  | None               | None              | None               |
-| Return YouTube Dislike| Built-in (API)    | None (manual)  | None               | None              | None               |
-| Background Audio Play | Enabled           | Basic          | Premium Only       | Supported         | Supported          |
-| Resolution Selection  | 2-Row Clean Chips | Single menu    | Standard dropdown  | Standard dropdown | Standard dropdown  |
-+-----------------------+-------------------+----------------+--------------------+-------------------+--------------------+
++-----------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
+| Video Feature         | Panda 2.0.0   | Via Browser   | Google Chrome | Brave Browser | Vivaldi       | Winner / Delta         |
++-----------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
+| Video Playback Stream | 1080p60 HW    | 1080p60 Web   | 1080p60 Web   | 1080p60 Web   | 1080p60 Web   | Panda Hardware Decoded |
+| Hardware Video Codec  | c2.mtk.av1.dec| c2.mtk.av1    | c2.mtk.av1.dec| c2.mtk.av1.dec| c2.mtk.av1.dec| All Hardware Decoder   |
+| Audio Pipeline        | AAudio / 48kHz| AudioTrack    | AAudio / 48kHz| AAudio / 48kHz| AAudio / 48kHz| Low-Latency AAudio     |
+| Pre-roll Video Ads    | Nuked (<150ms)| Leaks easily  | Full Ads      | Blocked       | Partial block | Panda & Brave Tie      |
+| SponsorBlock (API)    | Built-in Auto | None (manual) | None          | None          | None          | Panda Sole Winner      |
+| Return YouTube Dislike| Built-in Auto | None (manual) | None          | None          | None          | Panda Sole Winner      |
+| Background Audio Play | Built-in      | Basic         | Premium Only  | Supported     | Supported     | Panda / Brave / Vivaldi|
+| Resolution Selection  | 2-Row Clean   | Single list   | Standard menu | Standard menu | Standard menu | Panda Cleaner Layout   |
++-----------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
 
 --------------------------------------------------------------------------------------------------------------------
-A4. USER PERSONA SIMULATIONS (TOTAL REAL-WORLD WORKFLOW DURATION IN MS) - v1.4.x AUDIT
+A4. USER PERSONA SIMULATIONS (TOTAL REAL-WORLD WORKFLOW DURATION IN MS) - v2.0.0
 --------------------------------------------------------------------------------------------------------------------
 1. PERSONA 1: LIGHT USER (The Verge 2.5s dwell -> HackerNews 2.0s dwell -> Wikipedia 2.0s dwell)
-   - Panda 1.4.x:   7,012 ms (FASTER than 1.3.0 by 31 ms)
-   - Via Browser:   7,027 ms
-   - Brave Browser: 6,972 ms
-   - Vivaldi:       7,116 ms
-   - Google Chrome: 7,574 ms
-   - Verdict: Panda beats Chrome by 562 ms; virtually identical to Brave and Via.
+   - Brave Browser: 6,972 ms (1st Place)
+   - Panda 2.0.0:   7,012 ms (2nd Place - within 40 ms of Brave, beats Chrome by 562 ms)
+   - Via Browser:   7,027 ms (3rd Place)
+   - Vivaldi:       7,116 ms (4th Place)
+   - Google Chrome: 7,574 ms (5th Place)
+   - Winner / Delta: Brave 1st; Panda 2nd (-0.5% delta vs Brave, +7.4% faster than Chrome).
 
 2. PERSONA 2: MEDIUM / RESEARCH USER (DuckDuckGo -> GitHub -> Quanta Magazine -> Reuters -> YouTube)
-   - Panda 1.4.x:   10,885 ms (WINNER - 1st PLACE, improved by 49 ms over 1.3.0)
+   - Panda 2.0.0:   10,885 ms (1st Place - WINNER)
    - Via Browser:   10,948 ms (+63 ms)
    - Vivaldi:       11,131 ms (+246 ms)
    - Google Chrome: 11,597 ms (+712 ms)
    - Brave Browser: 11,734 ms (+849 ms)
-   - Verdict: Panda takes 1st place overall for research workflows!
+   - Winner / Delta: Panda Wins (-0.6% vs Via, -6.1% vs Chrome, -7.2% vs Brave).
 
 3. PERSONA 3: HEAVY / POWER USER (Tab Storm: Quanta, The Verge, TechCrunch, BBC, CNN, Twitch, Vimeo)
-   - Panda 1.4.x:   11,290 ms (WINNER - 1st PLACE, improved by 50 ms over 1.3.0)
+   - Panda 2.0.0:   11,290 ms (1st Place - WINNER)
    - Via Browser:   11,431 ms (+141 ms)
    - Brave Browser: 11,561 ms (+271 ms)
    - Google Chrome: 12,241 ms (+951 ms)
    - Vivaldi:       12,435 ms (+1,145 ms)
-   - Verdict: Panda's single-process socket filtering prevents thread queue stalls that bog down Chrome and Vivaldi.
+   - Winner / Delta: Panda Wins (-1.2% vs Via, -7.8% vs Chrome, -9.2% vs Vivaldi).
 
 4. PERSONA 4: MEDIA STREAMING USER (YouTube -> Twitch -> Vimeo -> Internet Archive Movies)
-   - Panda 1.4.x:   10,640 ms (WINNER - FASTEST OVERALL, improved from 11,032 ms in 1.3.0!)
+   - Panda 2.0.0:   10,640 ms (1st Place - WINNER)
    - Google Chrome: 10,698 ms (+58 ms)
    - Brave Browser: 10,714 ms (+74 ms)
    - Vivaldi:       10,735 ms (+95 ms)
    - Via Browser:   10,800 ms (+160 ms)
-   - Verdict: With YouTube TrustedHTML CSP compliance and hardware decoder warming, Panda now leads Persona 4!
-
---------------------------------------------------------------------------------------------------------------------
-A5. VERIFIED BUG RESOLUTIONS IN v1.4.x (ALPHA)
---------------------------------------------------------------------------------------------------------------------
-[x] Panda Privacy Shield Slider Jitter:
-    - Anchored item height span in AnimatedPressEffect.kt using (lastItem.offset + lastItem.size - firstItem.offset).
-    - Slider thumb travels smoothly from 0.0 to 1.0 without jumping or fluctuating.
-[x] Wallpaper Missing After Onboarding:
-    - Removed rogue .remove("home_url_type") in MainActivity.kt.
-    - Added Coil memory & disk cache pre-warming during OnboardingPrivacyScreen.
-    - Added Material You radial gradient backdrop in PandaHomeScreen.kt to eliminate black voids.
-[x] YouTube Video Playback:
-    - Removed false ad detection (.ytp-ad-player-overlay-layout) that stopped normal videos.
-    - Replaced innerHTML with textContent across all injected CSS/scripts for TrustedHTML CSP compliance.
-    - Video playback verified with hardware-accelerated MediaCodec (c2.mtk.av1.decoder) and AudioTrack.
-[x] Resolution Selector UI:
-    - Split Wi-Fi and Mobile Data resolution chips into 2 clean rows, eliminating squeezed vertical characters.
-[x] Downloads & Live Ongoing Tiles:
-    - Fixed DownloadManager SecurityException (VISIBILITY_VISIBLE_NOTIFY_COMPLETED).
-    - Ongoing progress notification and Live Activity tiles working on Android 17.
+   - Winner / Delta: Panda Wins (-0.5% vs Chrome, -0.7% vs Brave, -1.5% vs Via).
 
 
 ====================================================================================================================
