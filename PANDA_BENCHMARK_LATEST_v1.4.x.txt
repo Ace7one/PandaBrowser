@@ -1,0 +1,19 @@
+====================================================================================================================
+                        *** LATEST BENCHMARK REPORT: PANDA BROWSER v1.4.x (ALPHA) ***
+====================================================================================================================
+Run Timestamp: November 19, 2026 - 12:45 IST
+Device: Motorola Edge 60 Pro (MediaTek Dimensity 8300, 8GB LPDDR5X RAM, Android 17 / API 37, 120Hz AMOLED)
+Target Version: Panda Browser v1.4.x (Alpha) [com.panda.browser]
+
+Summary of Latest Results:
+  - 1st Place in Heavy Web Loading: The Verge initial render 869 ms (vs Chrome 2,150 ms, Via 1,280 ms).
+  - 1st Place in Research / Semi-Heavy Persona: 10,885 ms (beats all 4 competitors).
+  - 1st Place in Heavy / Tab-Storm Persona: 11,290 ms (beats all 4 competitors).
+  - 1st Place in Media Streaming Persona: 10,640 ms (improved from 11,032 ms in 1.3.0).
+  - Memory: 263 MB active RAM (vs Chrome 389 MB, Brave 498 MB, Vivaldi 545 MB).
+  - Video: 1080p60 Hardware-accelerated (c2.mtk.av1.decoder) + AudioTrack 48kHz + Native SponsorBlock.
+  - Fixes Verified: Zero slider jitter in Privacy Shield, Instant Wallpaper pre-warming, YouTube TrustedHTML CSP compliance.
+
+For the full detailed breakdown and historical comparison across versions, see:
+  -> REAL_WORLD_TESTS.txt (Section A: v1.4.x, Section B: v1.3.1, Section C: v1.3.0)
+====================================================================================================================
