@@ -5,10 +5,12 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -31,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
@@ -38,8 +41,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MotionPhotosOn
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material.icons.rounded.Web
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -109,6 +111,16 @@ fun OnboardingPrivacyScreen(
 
     val scrollState = rememberScrollState()
     var importedCount by remember { mutableIntStateOf(0) }
+
+    val animationsEnabled = browserSettings.animationPreset != AnimationPreset.OFF
+    fun cardEnterTransition(delayMs: Int): EnterTransition = if (animationsEnabled) {
+        fadeIn(tween(450, delayMillis = delayMs)) + slideInHorizontally(
+            initialOffsetX = { -it },
+            animationSpec = spring(stiffness = Spring.StiffnessLow, dampingRatio = Spring.DampingRatioLowBouncy)
+        )
+    } else {
+        EnterTransition.None
+    }
 
     // HTML Bookmarks Picker Launcher
     val bookmarkPickerLauncher = rememberLauncherForActivityResult(
@@ -199,10 +211,10 @@ fun OnboardingPrivacyScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Card 1: Bookmarks Import
+            // Card 1: Bookmarks Import (Slides in from left)
             AnimatedVisibility(
                 visible = visibleContent,
-                enter = fadeIn(tween(400)) + slideInVertically(initialOffsetY = { 40 }, animationSpec = spring(stiffness = Spring.StiffnessLow))
+                enter = cardEnterTransition(40)
             ) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -287,10 +299,10 @@ fun OnboardingPrivacyScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Card 2: Address Bar Position & Swipe-Down Gesture Handle Affordance
+            // Card 2: Address Bar Position & Swipe-Down Gesture Handle Affordance (Slides in from left)
             AnimatedVisibility(
                 visible = visibleContent,
-                enter = fadeIn(tween(400, delayMillis = 100)) + slideInVertically(initialOffsetY = { 40 }, animationSpec = spring(stiffness = Spring.StiffnessLow))
+                enter = cardEnterTransition(140)
             ) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -304,7 +316,7 @@ fun OnboardingPrivacyScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Tune,
+                                imageVector = Icons.Rounded.VerticalAlignBottom,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(24.dp)
@@ -413,10 +425,10 @@ fun OnboardingPrivacyScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Card 3: Display & Animation Preset Auto-Detection
+            // Card 3: Display & Animation Preset Auto-Detection (Slides in from left)
             AnimatedVisibility(
                 visible = visibleContent,
-                enter = fadeIn(tween(400, delayMillis = 180)) + slideInVertically(initialOffsetY = { 40 }, animationSpec = spring(stiffness = Spring.StiffnessLow))
+                enter = cardEnterTransition(240)
             ) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -430,7 +442,7 @@ fun OnboardingPrivacyScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Speed,
+                                imageVector = Icons.Rounded.AutoAwesome,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(24.dp)
@@ -458,29 +470,52 @@ fun OnboardingPrivacyScreen(
                         ) {
                             AnimationPreset.entries.forEach { preset ->
                                 val isSelected = browserSettings.animationPreset == preset
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = {
-                                        HapticsManager.performTap(context, browserSettings.hapticIntensity)
-                                        browserSettings.animationPreset = preset
-                                    },
-                                    label = {
-                                        Text(
-                                            text = when (preset) {
-                                                AnimationPreset.ULTRA_SMOOTH -> "Ultra (120Hz+)"
-                                                AnimationPreset.SMOOTH_STANDARD -> "Smooth (90Hz)"
-                                                AnimationPreset.OFF -> "Off (Saver)"
-                                            },
-                                            fontSize = 12.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
                                     ),
-                                    modifier = Modifier.weight(1f)
-                                )
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            HapticsManager.performTap(context, browserSettings.hapticIntensity)
+                                            browserSettings.animationPreset = preset
+                                        }
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 10.dp, horizontal = 4.dp)
+                                    ) {
+                                        val line1 = when (preset) {
+                                            AnimationPreset.OFF -> "Off"
+                                            AnimationPreset.SMOOTH_STANDARD -> "Smooth"
+                                            AnimationPreset.ULTRA_SMOOTH -> "Ultra"
+                                        }
+                                        val line2 = when (preset) {
+                                            AnimationPreset.OFF -> "Saver"
+                                            AnimationPreset.SMOOTH_STANDARD -> "90 Hz"
+                                            AnimationPreset.ULTRA_SMOOTH -> "120 Hz+"
+                                        }
+                                        Text(
+                                            text = line1,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = line2,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -489,10 +524,10 @@ fun OnboardingPrivacyScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Card 4: Home Destination Selector
+            // Card 4: Home Destination Selector (Slides in from left)
             AnimatedVisibility(
                 visible = visibleContent,
-                enter = fadeIn(tween(400, delayMillis = 260)) + slideInVertically(initialOffsetY = { 40 }, animationSpec = spring(stiffness = Spring.StiffnessLow))
+                enter = cardEnterTransition(340)
             ) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -635,10 +670,10 @@ fun OnboardingPrivacyScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Action Buttons
+            // Action Buttons (Slides in from left)
             AnimatedVisibility(
                 visible = visibleContent,
-                enter = fadeIn(tween(400, delayMillis = 340)) + slideInVertically(initialOffsetY = { 30 }, animationSpec = spring(stiffness = Spring.StiffnessLow))
+                enter = cardEnterTransition(440)
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),

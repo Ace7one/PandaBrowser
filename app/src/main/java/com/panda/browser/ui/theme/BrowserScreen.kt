@@ -2269,18 +2269,106 @@ private fun injectMediaEnhancements(
     // 2. YouTube Specific Enhancements
     if (isYouTube) {
         if (browserSettings.isSponsorBlockEnabled) {
+            val showMarkers = browserSettings.sponsorBlockShowMarkers
+            val showNotice = browserSettings.sponsorBlockShowNotice
+            val skipSponsors = browserSettings.sponsorBlockSkipSponsors
+            val skipIntros = browserSettings.sponsorBlockSkipIntros
+            val skipOutros = browserSettings.sponsorBlockSkipOutros
+            val skipSelfPromo = browserSettings.sponsorBlockSkipSelfPromo
+
             jsBuilder.append("""
                 if (!window.__panda_sb_injected) {
                     window.__panda_sb_injected = true;
+                    window.__panda_sb_segments = [];
+
+                    function showNotice(text) {
+                        if (!$showNotice) return;
+                        var existing = document.getElementById('panda-sb-notice');
+                        if (existing) existing.remove();
+                        var toast = document.createElement('div');
+                        toast.id = 'panda-sb-notice';
+                        toast.innerText = text;
+                        toast.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(30,37,48,0.92);color:#fff;padding:8px 16px;border-radius:20px;font-size:12px;font-weight:600;z-index:999999;box-shadow:0 4px 12px rgba(0,0,0,0.3);pointer-events:none;transition:opacity 0.3s;';
+                        document.body.appendChild(toast);
+                        setTimeout(function() { toast.style.opacity = '0'; setTimeout(function() { toast.remove(); }, 300); }, 2200);
+                    }
+
+                    function fetchSegments(videoId) {
+                        var cats = [];
+                        if ($skipSponsors) cats.push('sponsor');
+                        if ($skipIntros) cats.push('intro');
+                        if ($skipOutros) cats.push('outro');
+                        if ($skipSelfPromo) cats.push('selfpromo');
+                        if (cats.length === 0) cats.push('sponsor');
+
+                        var url = 'https://sponsor.ajay.app/api/skipSegments?videoID=' + videoId + '&categories=' + JSON.stringify(cats);
+                        fetch(url)
+                            .then(function(r) { return r.json(); })
+                            .then(function(data) {
+                                if (Array.isArray(data)) {
+                                    window.__panda_sb_segments = data;
+                                    renderMarkers();
+                                }
+                            }).catch(function(_) {});
+                    }
+
+                    function renderMarkers() {
+                        if (!$showMarkers) return;
+                        var video = document.querySelector('video');
+                        var progressBar = document.querySelector('.ytp-progress-bar, .ytm-progress-bar');
+                        if (!video || !progressBar || !video.duration || video.duration <= 0) return;
+
+                        var oldMarkers = progressBar.querySelectorAll('.panda-sb-marker');
+                        for (var i = 0; i < oldMarkers.length; i++) oldMarkers[i].remove();
+
+                        window.__panda_sb_segments.forEach(function(s) {
+                            if (!s.segment || s.segment.length < 2) return;
+                            var start = s.segment[0];
+                            var end = s.segment[1];
+                            var left = (start / video.duration) * 100;
+                            var width = ((end - start) / video.duration) * 100;
+
+                            var color = '#00d46a';
+                            if (s.category === 'selfpromo') color = '#ffd83b';
+                            else if (s.category === 'intro' || s.category === 'outro') color = '#00a2ff';
+
+                            var marker = document.createElement('div');
+                            marker.className = 'panda-sb-marker';
+                            marker.style.cssText = 'position:absolute;left:' + left + '%;width:' + width + '%;height:100%;top:0;background:' + color + ';z-index:25;opacity:0.85;border-radius:2px;pointer-events:none;';
+                            progressBar.appendChild(marker);
+                        });
+                    }
+
+                    var lastUrl = window.location.href;
+                    var m = lastUrl.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
+                    if (m && m[1]) fetchSegments(m[1]);
+
                     setInterval(function() {
+                        if (window.location.href !== lastUrl) {
+                            lastUrl = window.location.href;
+                            window.__panda_sb_segments = [];
+                            var vm = lastUrl.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
+                            if (vm && vm[1]) fetchSegments(vm[1]);
+                        }
+
                         var skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button');
                         if (skipBtn) { skipBtn.click(); }
+
                         var video = document.querySelector('video');
-                        var ad = document.querySelector('.ad-showing, .ad-interrupting');
-                        if (ad && video && video.duration > 0 && !video.paused) {
-                            video.currentTime = video.duration;
+                        if (!video || video.paused) return;
+
+                        var cur = video.currentTime;
+                        for (var i = 0; i < window.__panda_sb_segments.length; i++) {
+                            var seg = window.__panda_sb_segments[i].segment;
+                            if (seg && cur >= seg[0] && cur < (seg[1] - 0.2)) {
+                                video.currentTime = seg[1];
+                                showNotice('Skipped ' + (window.__panda_sb_segments[i].category || 'sponsor') + ' segment');
+                                break;
+                            }
                         }
-                    }, 400);
+
+                        renderMarkers();
+                    }, 500);
                 }
             """.trimIndent()).append("\n")
         }
@@ -2311,12 +2399,30 @@ private fun injectMediaEnhancements(
         }
 
         if (browserSettings.isYouTubeEnhancerEnabled) {
+            val cinema = browserSettings.youtubeEnhancerCinemaMode
+            val blockAnno = browserSettings.youtubeEnhancerBlockAnnotations
+            val autoDesc = browserSettings.youtubeEnhancerAutoExpandDesc
+
             jsBuilder.append("""
                 if (!window.__panda_yt_enhancer) {
                     window.__panda_yt_enhancer = true;
                     var st = document.createElement('style');
-                    st.innerHTML = '.ytp-paid-content-overlay, .ytp-featured-video, ytd-banner-promo-renderer, ytd-statement-banner-renderer { display: none !important; }';
+                    var css = '.ytp-paid-content-overlay, .ytp-featured-video, ytd-banner-promo-renderer, ytd-statement-banner-renderer { display: none !important; }';
+                    if ($blockAnno) {
+                        css += ' .ytp-ce-element, .ytp-cards-teaser, .annotation { display: none !important; }';
+                    }
+                    if ($cinema) {
+                        css += ' #player-container-id, .player-container { max-height: 80vh !important; width: 100vw !important; }';
+                    }
+                    st.innerHTML = css;
                     document.head.appendChild(st);
+
+                    if ($autoDesc) {
+                        setTimeout(function() {
+                            var descBtn = document.querySelector('#description-inline-expander, .metadata-snippet-container, ytm-structured-description-content-renderer');
+                            if (descBtn) descBtn.click();
+                        }, 1200);
+                    }
                 }
             """.trimIndent()).append("\n")
         }

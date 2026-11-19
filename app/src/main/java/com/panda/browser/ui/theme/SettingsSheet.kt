@@ -344,6 +344,16 @@ fun SettingsSheet(
         fun matchesSearch(vararg terms: String): Boolean =
             searchQuery.isBlank() || terms.any { it.contains(searchQuery.trim(), ignoreCase = true) }
 
+        val showShield = matchesSearch("privacy shield", "trackers", "ads", "blocked", "default", "browser", "shield", "protect")
+        val showDownloads = matchesSearch("downloads", "network", "download settings", "location", "prompt", "parallel downloading", "auto-open", "transfers")
+        val showBrowsing = matchesSearch("browsing experience", "quick tools", "tiles", "private", "tab management", "tabs", "swipe", "freeze", "history", "browsing history", "reader", "reading mode", "zoom", "translate")
+        val showSearchNav = matchesSearch("search", "search engine", "navigation", "google", "duckduckgo", "bing", "home", "homepage", "home destination")
+        val showPrivacySec = matchesSearch("privacy & security", "tracking prevention", "basic", "balanced", "strict", "clear browsing data", "cache", "cookies", "do not track", "dnt", "cookie", "site settings", "permissions", "javascript", "popups", "media", "streaming", "sponsorblock", "youtube", "dislike", "enhancer", "drm", "background play", "resolution", "cinema")
+        val showDisplay = matchesSearch("display & appearance", "display", "theme", "haptics", "dark mode", "light mode", "amoled", "black", "colors", "animations", "vibration", "refresh rate", "accent")
+        val showBackup = matchesSearch("backup & restore", "backup", "restore", "export", "import", "tweaks", "password")
+        val showAbout = matchesSearch("about", "about panda", "version", "agnish chatterjee", "developer", "licenses", "legal")
+        val hasAnyMatch = showShield || showDownloads || showBrowsing || showSearchNav || showPrivacySec || showDisplay || showBackup || showAbout
+
         Box(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
@@ -378,10 +388,11 @@ fun SettingsSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            if (showShield) {
+                Spacer(modifier = Modifier.height(14.dp))
 
-            // 1. Privacy Shield Hero Card with Tap Tooltip (Enlarged to fill space when default browser is set)
-            OutlinedCard(
+                // 1. Privacy Shield Hero Card with Tap Tooltip (Enlarged to fill space when default browser is set)
+                OutlinedCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
@@ -551,18 +562,20 @@ fun SettingsSheet(
                     }
                 }
             }
+            }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            if (showDownloads) {
+                Spacer(modifier = Modifier.height(20.dp))
 
-            // 1st Major Section: Downloads & Network
-            Text(
-                text = "Downloads & Network",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+                // 1st Major Section: Downloads & Network
+                Text(
+                    text = "Downloads & Network",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
 
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -665,18 +678,20 @@ fun SettingsSheet(
                     }
                 }
             }
+            }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            if (showBrowsing) {
+                Spacer(modifier = Modifier.height(20.dp))
 
-            // 2nd Major Section: Browsing Experience
-            Text(
-                text = "Browsing Experience",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+                // 2nd Major Section: Browsing Experience
+                Text(
+                    text = "Browsing Experience",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
 
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -719,18 +734,20 @@ fun SettingsSheet(
                     )
                 }
             }
+            }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            if (showSearchNav) {
+                Spacer(modifier = Modifier.height(20.dp))
 
-            // 3rd Major Section: Search & Navigation
-            Text(
-                text = "Search & Navigation",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+                // 3rd Major Section: Search & Navigation
+                Text(
+                    text = "Search & Navigation",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
 
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -766,18 +783,20 @@ fun SettingsSheet(
                     )
                 }
             }
+            }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            if (showPrivacySec) {
+                Spacer(modifier = Modifier.height(20.dp))
 
-            // 4th Major Section: Privacy & Security
-            Text(
-                text = "Privacy & Security",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+                // 4th Major Section: Privacy & Security
+                Text(
+                    text = "Privacy & Security",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
 
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1197,18 +1216,20 @@ fun SettingsSheet(
                     }
                 }
             }
+            }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            if (showDisplay) {
+                Spacer(modifier = Modifier.height(20.dp))
 
-            // 5th Major Section: Display & Appearance
-            Text(
-                text = "Display & Appearance",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+                // 5th Major Section: Display & Appearance
+                Text(
+                    text = "Display & Appearance",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
 
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1229,18 +1250,20 @@ fun SettingsSheet(
                     )
                 }
             }
+            }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            if (showBackup) {
+                Spacer(modifier = Modifier.height(20.dp))
 
-            // 6th Section: Backup & Restore
-            Text(
-                text = "Backup & Restore",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+                // 6th Section: Backup & Restore
+                Text(
+                    text = "Backup & Restore",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
 
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1273,18 +1296,20 @@ fun SettingsSheet(
                     )
                 }
             }
+            }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            if (showAbout) {
+                Spacer(modifier = Modifier.height(20.dp))
 
-            // 7th Major Section: About
-            Text(
-                text = "About",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+                // 7th Major Section: About
+                Text(
+                    text = "About",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
 
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1336,6 +1361,64 @@ fun SettingsSheet(
                             contentDescription = "Open",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+            }
+            }
+
+            if (!hasAnyMatch) {
+                Spacer(modifier = Modifier.height(24.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(54.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "No settings found for \"$searchQuery\"",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Try searching for privacy, downloads, tab, search engine, theme, sponsorblock, or media.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        FilledTonalButton(
+                            onClick = {
+                                triggerTapHaptic()
+                                searchQuery = ""
+                                isSearchActive = false
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Clear Search", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }

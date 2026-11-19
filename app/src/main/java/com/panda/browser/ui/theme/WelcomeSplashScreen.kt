@@ -40,6 +40,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -348,6 +350,37 @@ fun WelcomeSplashScreen(
         label = "ContentAlpha"
     )
 
+    val mascotTransition = rememberInfiniteTransition(label = "MascotBounceGlow")
+    val bounceTranslationY by mascotTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = -12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "BounceY"
+    )
+    val glowElevation by mascotTransition.animateFloat(
+        initialValue = 12f,
+        targetValue = 28f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "Glow"
+    )
+
+    val buttonTransition = rememberInfiniteTransition(label = "ButtonPulse")
+    val buttonScale by buttonTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.025f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ButtonScale"
+    )
+
     val scrollState = rememberScrollState()
 
     // Saturated Material You Gradient Background
@@ -377,14 +410,15 @@ fun WelcomeSplashScreen(
         ) {
             Spacer(modifier = Modifier.height(28.dp))
 
-            // 1. Animated Mascot Container with soft glow
+            // 1. Animated Mascot Container with playful bounce & pulsing glow
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
+                    .graphicsLayer { translationY = bounceTranslationY }
                     .size(160.dp)
-                    .shadow(16.dp, CircleShape, spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                    .shadow(glowElevation.dp, CircleShape, spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
                     .background(
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
                         shape = CircleShape
                     )
             ) {
@@ -395,7 +429,7 @@ fun WelcomeSplashScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // 2. Fading-In Welcome Message Card
+            // 2. Fading-In Welcome Message Card (Preserved text exactly)
             AnimatedVisibility(
                 visible = visibleContent,
                 enter = fadeIn(tween(800, delayMillis = 150)) + slideInVertically(
@@ -464,12 +498,65 @@ fun WelcomeSplashScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // 3. Big Material You Saturated "getting started ->" Button
+            // 3. Feature Highlights (3 Compact Material 3 Cards / Rows with Material You bullets)
             AnimatedVisibility(
                 visible = visibleContent,
-                enter = fadeIn(tween(600, delayMillis = 350)) + slideInVertically(
+                enter = fadeIn(tween(800, delayMillis = 260)) + slideInVertically(
+                    initialOffsetY = { 50 },
+                    animationSpec = spring(stiffness = Spring.StiffnessLow)
+                )
+            ) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        FeatureHighlightRow(
+                            bulletColor = MaterialTheme.colorScheme.primary,
+                            title = "Engineered for Raw Speed",
+                            description = "Tuned from the ground up with smart memory management and zero bloat so pages load fast and scroll effortlessly on any device."
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        FeatureHighlightRow(
+                            bulletColor = MaterialTheme.colorScheme.secondary,
+                            title = "Hardened Privacy, Pre-Armed",
+                            description = "Ads, trackers, and telemetry are blocked at the network level from your very first tap. No accounts, no tracking, no compromises."
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        FeatureHighlightRow(
+                            bulletColor = MaterialTheme.colorScheme.tertiary,
+                            title = "Built to Stay Out of Your Way",
+                            description = "A clean, distraction-free interface puts your content front and center."
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Subtle italic note
+            Text(
+                text = "Zero telemetry. Ready out of the box.",
+                style = MaterialTheme.typography.bodySmall.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // 4. Big Material You Saturated "Get Started" Button (Glows & pulses gently)
+            AnimatedVisibility(
+                visible = visibleContent,
+                enter = fadeIn(tween(600, delayMillis = 380)) + slideInVertically(
                     initialOffsetY = { 40 },
                     animationSpec = spring(stiffness = Spring.StiffnessLow)
                 )
@@ -480,9 +567,13 @@ fun WelcomeSplashScreen(
                         onGettingStarted()
                     },
                     modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = buttonScale
+                            scaleY = buttonScale
+                        }
                         .fillMaxWidth()
                         .height(60.dp)
-                        .shadow(8.dp, RoundedCornerShape(20.dp), spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                        .shadow(12.dp, RoundedCornerShape(20.dp), spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
                     shape = RoundedCornerShape(20.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -509,6 +600,42 @@ fun WelcomeSplashScreen(
             }
 
             Spacer(modifier = Modifier.height(28.dp))
+        }
+    }
+}
+
+@Composable
+private fun FeatureHighlightRow(
+    bulletColor: Color,
+    title: String,
+    description: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = bulletColor,
+            modifier = Modifier
+                .padding(top = 5.dp)
+                .size(10.dp)
+        ) {}
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 18.sp
+            )
         }
     }
 }

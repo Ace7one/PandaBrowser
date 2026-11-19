@@ -1,6 +1,5 @@
 package com.panda.browser.ui.theme
 
-import com.panda.browser.BuildConfig
 import android.webkit.WebView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,12 +19,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,19 +39,25 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.panda.browser.BuildConfig
 
 /**
- * Full page sheet presenting PandaBrowser identity, version info, mission story,
- * engine details, open-source acknowledgements, and Version 1.0 legal/privacy terms.
+ * Evergreen About Sheet presenting PandaBrowser identity, mission statement,
+ * core philosophy, engine details, and links to dedicated sheets for
+ * open-source acknowledgements and legal/privacy commitments.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,7 +70,10 @@ fun AboutSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val uriHandler = LocalUriHandler.current
 
-    // Dynamically retrieve the underlying Chromium / WebView package info
+    var showOpenSourceSheet by remember { mutableStateOf(false) }
+    var showLegalSheet by remember { mutableStateOf(false) }
+
+    // Dynamically retrieve underlying Chromium / WebView package info
     val webViewPackage = remember {
         try {
             WebView.getCurrentWebViewPackage()
@@ -152,58 +162,24 @@ fun AboutSheet(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
-                        text = "Panda",
-                        style = MaterialTheme.typography.headlineMedium,
+                        text = "The web, without compromise",
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center
                     )
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Text(
-                            text = "Version ${BuildConfig.VERSION_NAME}",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Story Text Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                )
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        text = "Our Story",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
+                    // Author link embedded
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(bottom = 8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = "Made with care by",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Surface(
                             shape = RoundedCornerShape(8.dp),
@@ -223,24 +199,112 @@ fun AboutSheet(
                             ) {
                                 Text(
                                     text = "Agnish Chatterjee",
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
                                     text = "↗",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
                     }
 
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                    ) {
+                        Text(
+                            text = "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Our Mission Story Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                )
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
                     Text(
-                        text = "Panda was born out of a simple idea that the web is a much nicer place when your browser just gets out of your way. Panda blocks intrusive ads, minds its own business, and stops creepy trackers from following you around. Now that we've reached Version 1.0, you'll find our complete open-source acknowledgements and transparent zero telemetry legal commitments below. Built for speed, and real privacy. Just chill, eat bamboo, browse lightning-fast, and enjoy the peace and quiet",
-                        style = MaterialTheme.typography.bodyLarge,
-                        lineHeight = 26.sp,
+                        text = "Our Mission",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = "Modern browsers have grown bloated—weighed down by background telemetry, corporate tracking engines, intrusive feeds, and needless complexity. Panda was built from scratch with a single conviction: the web belongs to you, not advertisers or surveillance capitalism. It runs on a lean, high-performance engine that gets out of your way, giving you back raw speed, tranquil peace of mind, and total control over your digital life.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        lineHeight = 22.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // What We Stand For Card (3 Tight Rows)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                )
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text(
+                        text = "What We Stand For",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    AboutFeatureRow(
+                        icon = Icons.Rounded.Speed,
+                        title = "Uncompromising Speed",
+                        subtitle = "Zero DOM bloat, smart tab freezing, hardware acceleration, and instant start."
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    )
+
+                    AboutFeatureRow(
+                        icon = Icons.Rounded.Shield,
+                        title = "Zero-Trust Privacy",
+                        subtitle = "Network-level ad & tracker interception, strict cookie policy, DNT/GPC headers, and zero telemetry."
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    )
+
+                    AboutFeatureRow(
+                        icon = Icons.Rounded.Tune,
+                        title = "Uncluttered Power",
+                        subtitle = "Fully customizable toolbars, swipe-down gesture bar, SponsorBlock, YouTube Enhancer, and local encrypted backups."
                     )
                 }
             }
@@ -314,7 +378,7 @@ fun AboutSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Open Source Acknowledgements Card
+            // Dedicated Secondary Sheets Navigation
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -322,204 +386,420 @@ fun AboutSheet(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 )
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        text = "Open Source Acknowledgements",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = "Panda stands on the shoulders of giants. We gratefully acknowledge and credit the following open source foundations and projects:",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 20.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    OpenSourceProjectItem(
-                        name = "The Chromium Project",
-                        description = "Blink web rendering engine, V8 JavaScript compiler, and network standards foundation.",
-                        url = "https://www.chromium.org",
-                        uriHandler = uriHandler
-                    )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                    )
-
-                    OpenSourceProjectItem(
-                        name = "Android Open Source Project (AOSP)",
-                        description = "Android OS core runtime, Jetpack Compose, Material 3, and Modern Android architecture.",
-                        url = "https://source.android.com",
-                        uriHandler = uriHandler
-                    )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                    )
-
-                    OpenSourceProjectItem(
-                        name = "Kotlin & Kotlinx Coroutines",
-                        description = "JetBrains programming language, asynchronous coroutine dispatchers, and reactive state flows.",
-                        url = "https://kotlinlang.org",
-                        uriHandler = uriHandler
-                    )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                    )
-
-                    OpenSourceProjectItem(
-                        name = "Coil Image Loader",
-                        description = "Fast, memory-efficient coroutine-backed image loading for wallpapers and web icons.",
-                        url = "https://coil-kt.github.io/coil",
-                        uriHandler = uriHandler
-                    )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                    )
-
-                    OpenSourceProjectItem(
-                        name = "DuckDuckGo Tracker Radar & EasyList",
-                        description = "Blocklist definitions, tracker radar heuristics, and community ad-filter rule sets.",
-                        url = "https://github.com/duckduckgo/tracker-radar",
-                        uriHandler = uriHandler
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Legal & Privacy Terms Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                )
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+                Column(modifier = Modifier.padding(vertical = 4.dp)) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                showOpenSourceSheet = true
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Code,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "Open Source Acknowledgements",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "View libraries, engines, APIs, and licenses",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                         Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "Legal & Privacy Terms",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = "1. Zero Telemetry & Privacy Commitment",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Panda collects zero telemetry. No browsing history, search queries, visited URLs, IP addresses, or device identifiers are ever tracked, logged, or uploaded to any server or third party. All bookmarks, tabs, history, and custom settings reside strictly on your local device.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 18.sp
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = "2. Disclaimer of Warranties",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "This software is provided \"AS IS\", without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose, and non-infringement. In no event shall the authors or copyright holders be liable for any claim, damages, or other liability arising from the use of this software.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 18.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = "3. Open Source Licensing & Distribution",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Distributed for personal, non-commercial, and open community use under standard open-source terms. Portions derived from or incorporating third-party open-source libraries remain subject to their respective project licenses.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 18.sp
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                showLegalSheet = true
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "Legal & Privacy Terms",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Zero-telemetry policy, disclaimer & local storage",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "Open",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(28.dp))
+        }
+    }
 
-            // Browser Highlights / Specs Card
-            Card(
+    // Secondary Sheet 1: Open Source Acknowledgements
+    OpenSourceLicensesSheet(
+        visible = showOpenSourceSheet,
+        onDismiss = { showOpenSourceSheet = false }
+    )
+
+    // Secondary Sheet 2: Legal & Privacy Terms
+    LegalTermsSheet(
+        visible = showLegalSheet,
+        onDismiss = { showLegalSheet = false }
+    )
+}
+
+/**
+ * Dedicated secondary sheet for comprehensive Open Source project credits and licenses.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OpenSourceLicensesSheet(
+    visible: Boolean,
+    onDismiss: () -> Unit
+) {
+    if (!visible) return
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val uriHandler = LocalUriHandler.current
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Surface(
+                modifier = Modifier
+                    .padding(vertical = 12.dp)
+                    .size(width = 36.dp, height = 4.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.outlineVariant
+            ) {}
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+        ) {
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                )
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Code,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
                     Text(
-                        text = "Architecture & Highlights",
-                        style = MaterialTheme.typography.titleMedium,
+                        text = "Open Source Acknowledgements",
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    AboutFeatureRow(
-                        icon = Icons.Rounded.Shield,
-                        title = "Zero-DOM-Injection Privacy Shield",
-                        subtitle = "High-speed network trie request blocking without invasive MutationObservers"
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    AboutFeatureRow(
-                        icon = Icons.Rounded.Speed,
-                        title = "Multi-Threaded Parallel Downloads",
-                        subtitle = "Chunked concurrent streams with automatic resume and byte-range HTTP acceleration"
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    AboutFeatureRow(
-                        icon = Icons.Rounded.Code,
-                        title = "Modern Kotlin & Jetpack Compose",
-                        subtitle = "Hardware-accelerated rendering, spring animations, dynamic Material You, and low latency"
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "Panda stands on the shoulders of giants. We gratefully acknowledge and credit the following open source foundations, maintainers, and community projects:",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 20.sp
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            OpenSourceProjectItem(
+                name = "The Chromium Project",
+                description = "Blink web rendering engine, V8 high-performance JavaScript compiler, and network standards foundation.",
+                url = "https://www.chromium.org",
+                uriHandler = uriHandler
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 10.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            )
+
+            OpenSourceProjectItem(
+                name = "Android Open Source Project (AOSP)",
+                description = "Android OS core runtime, Jetpack Compose, Material 3, and Modern Android architecture.",
+                url = "https://source.android.com",
+                uriHandler = uriHandler
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 10.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            )
+
+            OpenSourceProjectItem(
+                name = "SponsorBlock API",
+                description = "Crowdsourced database and public API for skipping sponsored segments, intro clips, and outro reminders.",
+                url = "https://sponsor.ajay.app",
+                uriHandler = uriHandler
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 10.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            )
+
+            OpenSourceProjectItem(
+                name = "Return YouTube Dislike API",
+                description = "Community database restoring public dislike counts and ratio transparency on videos.",
+                url = "https://returnyoutubedislike.com",
+                uriHandler = uriHandler
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 10.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            )
+
+            OpenSourceProjectItem(
+                name = "Enhancer for YouTube",
+                description = "Open web extension patterns for cinema mode, resolution locking, and clutter removal.",
+                url = "https://www.mrfdev.com/enhancer-for-youtube",
+                uriHandler = uriHandler
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 10.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            )
+
+            OpenSourceProjectItem(
+                name = "DuckDuckGo Tracker Radar & EasyList",
+                description = "Blocklist definitions, tracker radar heuristics, and community ad-filter rule sets.",
+                url = "https://github.com/duckduckgo/tracker-radar",
+                uriHandler = uriHandler
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 10.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            )
+
+            OpenSourceProjectItem(
+                name = "Kotlin & Kotlinx Coroutines",
+                description = "JetBrains programming language, asynchronous coroutine dispatchers, and reactive state flows.",
+                url = "https://kotlinlang.org",
+                uriHandler = uriHandler
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 10.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            )
+
+            OpenSourceProjectItem(
+                name = "Coil Image Loader",
+                description = "Fast, memory-efficient coroutine-backed image loading for wallpapers and web icons.",
+                url = "https://coil-kt.github.io/coil",
+                uriHandler = uriHandler
+            )
+
+            Spacer(modifier = Modifier.height(28.dp))
+        }
+    }
+}
+
+/**
+ * Dedicated secondary sheet for legal commitments, zero telemetry guarantee, and disclaimers.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LegalTermsSheet(
+    visible: Boolean,
+    onDismiss: () -> Unit
+) {
+    if (!visible) return
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Surface(
+                modifier = Modifier
+                    .padding(vertical = 12.dp)
+                    .size(width = 36.dp, height = 4.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.outlineVariant
+            ) {}
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Text(
+                        text = "Legal & Privacy Terms",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Text(
+                text = "1. Zero Telemetry & Privacy Commitment",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Panda collects zero telemetry. No browsing history, search queries, visited URLs, IP addresses, or device identifiers are ever tracked, logged, or uploaded to any server or third party. All bookmarks, tabs, history, and custom settings reside strictly on your local device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 18.sp
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "2. Disclaimer of Warranties",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "This software is provided \"AS IS\", without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose, and non-infringement. In no event shall the authors or copyright holders be liable for any claim, damages, or other liability arising from the use of this software.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 18.sp
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "3. Open Source Licensing & Distribution",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Distributed for personal, non-commercial, and open community use under standard open-source terms. Portions derived from or incorporating third-party open-source libraries remain subject to their respective project licenses.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 18.sp
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "4. Community Services & Public APIs",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Community enhancement features (such as SponsorBlock and Return YouTube Dislike) connect directly from your device to their respective open community endpoints using public video identifiers only. No user profiles, advertising identifiers, or account credentials are transmitted.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 18.sp
+            )
 
             Spacer(modifier = Modifier.height(28.dp))
         }

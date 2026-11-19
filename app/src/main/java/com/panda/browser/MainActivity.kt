@@ -9,11 +9,24 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.panda.browser.data.AnimationPreset
 import com.panda.browser.data.BrowserSettings
 import com.panda.browser.data.DevicePerformanceManager
 import com.panda.browser.data.TabManager
@@ -111,59 +124,83 @@ class MainActivity : ComponentActivity() {
                 colorStyle = browserSettings.colorStyle,
                 customAccentColor = browserSettings.getCustomAccentColor()
             ) {
-                when (onboardingStep) {
-                    0 -> {
-                        WelcomeSplashScreen(
-                            onGettingStarted = {
-                                onboardingStep = 1
+                val animationsEnabled = browserSettings.animationPreset != AnimationPreset.OFF
+
+                AnimatedContent(
+                    targetState = onboardingStep,
+                    transitionSpec = {
+                        if (animationsEnabled) {
+                            if (targetState == 2) {
+                                // Animate from the middle like we are going into a new world
+                                (scaleIn(initialScale = 0.72f, animationSpec = spring(stiffness = Spring.StiffnessLow, dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn(animationSpec = tween(500)))
+                                    .togetherWith(fadeOut(animationSpec = tween(300)))
+                            } else if (targetState > initialState) {
+                                (slideInHorizontally(initialOffsetX = { it }, animationSpec = spring(stiffness = Spring.StiffnessLow)) + fadeIn(tween(400)))
+                                    .togetherWith(slideOutHorizontally(targetOffsetX = { -it }, animationSpec = tween(350)) + fadeOut(tween(350)))
+                            } else {
+                                (slideInHorizontally(initialOffsetX = { -it }, animationSpec = spring(stiffness = Spring.StiffnessLow)) + fadeIn(tween(400)))
+                                    .togetherWith(slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(350)) + fadeOut(tween(350)))
                             }
-                        )
-                    }
-                    1 -> {
-                        OnboardingPrivacyScreen(
-                            browserSettings = browserSettings,
-                            onSelectCustomHome = {
-                                browserSettings.homeUrlType = "PANDA_HOME"
-                                browserSettings.saveToPreferences(applicationContext)
-                                currentTabManager.defaultHomeUrl = "panda://home"
-                                currentTabManager.activeTab?.let { tab ->
-                                    currentTabManager.updateTab(tab.id) {
-                                        it.copy(url = "panda://home", title = "Panda Home", loadProgress = 100)
+                        } else {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        }
+                    },
+                    label = "OnboardingNav"
+                ) { step ->
+                    when (step) {
+                        0 -> {
+                            WelcomeSplashScreen(
+                                onGettingStarted = {
+                                    onboardingStep = 1
+                                }
+                            )
+                        }
+                        1 -> {
+                            OnboardingPrivacyScreen(
+                                browserSettings = browserSettings,
+                                onSelectCustomHome = {
+                                    browserSettings.homeUrlType = "PANDA_HOME"
+                                    browserSettings.saveToPreferences(applicationContext)
+                                    currentTabManager.defaultHomeUrl = "panda://home"
+                                    currentTabManager.activeTab?.let { tab ->
+                                        currentTabManager.updateTab(tab.id) {
+                                            it.copy(url = "panda://home", title = "Panda Home", loadProgress = 100)
+                                        }
                                     }
-                                }
-                                prefs.edit()
-                                    .putBoolean("has_completed_onboarding", true)
-                                    .remove("home_url_type")
-                                    .apply()
-                                hasCompletedOnboarding = true
-                                onboardingStep = 2
-                            },
-                            onSelectDirectBrowsing = {
-                                if (browserSettings.homeUrlType == "PANDA_HOME") {
-                                    browserSettings.homeUrlType = "SEARCH_ENGINE"
-                                }
-                                browserSettings.saveToPreferences(applicationContext)
-                                val destinationUrl = browserSettings.getEffectiveHomeUrl()
-                                currentTabManager.defaultHomeUrl = destinationUrl
-                                currentTabManager.activeTab?.let { tab ->
-                                    currentTabManager.updateTab(tab.id) {
-                                        it.copy(url = destinationUrl, title = "Browser", loadProgress = 15)
+                                    prefs.edit()
+                                        .putBoolean("has_completed_onboarding", true)
+                                        .remove("home_url_type")
+                                        .apply()
+                                    hasCompletedOnboarding = true
+                                    onboardingStep = 2
+                                },
+                                onSelectDirectBrowsing = {
+                                    if (browserSettings.homeUrlType == "PANDA_HOME") {
+                                        browserSettings.homeUrlType = "SEARCH_ENGINE"
                                     }
+                                    browserSettings.saveToPreferences(applicationContext)
+                                    val destinationUrl = browserSettings.getEffectiveHomeUrl()
+                                    currentTabManager.defaultHomeUrl = destinationUrl
+                                    currentTabManager.activeTab?.let { tab ->
+                                        currentTabManager.updateTab(tab.id) {
+                                            it.copy(url = destinationUrl, title = "Browser", loadProgress = 15)
+                                        }
+                                    }
+                                    prefs.edit()
+                                        .putBoolean("has_completed_onboarding", true)
+                                        .remove("home_url_type")
+                                        .apply()
+                                    hasCompletedOnboarding = true
+                                    onboardingStep = 2
                                 }
-                                prefs.edit()
-                                    .putBoolean("has_completed_onboarding", true)
-                                    .remove("home_url_type")
-                                    .apply()
-                                hasCompletedOnboarding = true
-                                onboardingStep = 2
-                            }
-                        )
-                    }
-                    else -> {
-                        BrowserScreen(
-                            browserSettings = browserSettings,
-                            tabManager = currentTabManager
-                        )
+                            )
+                        }
+                        else -> {
+                            BrowserScreen(
+                                browserSettings = browserSettings,
+                                tabManager = currentTabManager
+                            )
+                        }
                     }
                 }
             }

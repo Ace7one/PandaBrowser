@@ -51,9 +51,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -224,7 +226,9 @@ fun CustomiseToolbarSheet(
             Spacer(modifier = Modifier.height(14.dp))
 
             var draggedActionId by remember { mutableStateOf<String?>(null) }
+            var dragStartActiveIndex by remember { mutableIntStateOf(-1) }
             var dragOffsetY by remember { mutableFloatStateOf(0f) }
+            var projectedTargetIndex by remember { mutableIntStateOf(-1) }
 
             LazyColumn(
                 modifier = Modifier
@@ -237,9 +241,22 @@ fun CustomiseToolbarSheet(
                     val activeIndex = settings.toolbarActions.indexOf(action)
                     val isBeingDragged = draggedActionId == action.id
                     val animatedElevation by animateFloatAsState(
-                        targetValue = if (isBeingDragged) 18f else 0f,
+                        targetValue = if (isBeingDragged) 22f else 0f,
                         label = "elevation"
                     )
+
+                    // Dynamic Material You insertion indicator bar highlighting the destination slot
+                    if (draggedActionId != null && isEnabled && activeIndex == projectedTargetIndex && projectedTargetIndex != dragStartActiveIndex) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .padding(horizontal = 14.dp),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            shadowElevation = 6.dp
+                        ) {}
+                    }
 
                     Card(
                         modifier = Modifier
@@ -253,7 +270,7 @@ fun CustomiseToolbarSheet(
                             }
                             .clip(RoundedCornerShape(16.dp)),
                         shape = RoundedCornerShape(16.dp),
-                        border = if (isBeingDragged) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                        border = if (isBeingDragged) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
                         colors = CardDefaults.cardColors(
                             containerColor = if (isBeingDragged) {
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f)
@@ -276,7 +293,7 @@ fun CustomiseToolbarSheet(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                // Three horizontal lines drag handle (reorder affordance)
+                                // Three horizontal lines drag handle (smooth drag without snapping)
                                 if (isEnabled && activeIndex != -1) {
                                     Box(
                                         modifier = Modifier
@@ -285,30 +302,37 @@ fun CustomiseToolbarSheet(
                                                 detectDragGesturesAfterLongPress(
                                                     onDragStart = {
                                                         draggedActionId = action.id
+                                                        dragStartActiveIndex = activeIndex
                                                         dragOffsetY = 0f
+                                                        projectedTargetIndex = activeIndex
                                                         HapticsManager.performTick(context, settings.hapticIntensity)
                                                     },
                                                     onDrag = { change, dragAmount ->
                                                         change.consume()
                                                         dragOffsetY += dragAmount.y
-                                                        val threshold = 140f
-                                                        if (dragOffsetY > threshold && activeIndex < settings.toolbarActions.size - 1) {
-                                                            settings.moveToolbarAction(activeIndex, activeIndex + 1)
-                                                            dragOffsetY -= threshold
-                                                            HapticsManager.performTick(context, settings.hapticIntensity)
-                                                        } else if (dragOffsetY < -threshold && activeIndex > 0) {
-                                                            settings.moveToolbarAction(activeIndex, activeIndex - 1)
-                                                            dragOffsetY += threshold
+                                                        val approxItemHeightPx = 180f
+                                                        val slotDelta = (dragOffsetY / approxItemHeightPx).roundToInt()
+                                                        val newTarget = (dragStartActiveIndex + slotDelta).coerceIn(0, settings.toolbarActions.size - 1)
+                                                        if (newTarget != projectedTargetIndex) {
+                                                            projectedTargetIndex = newTarget
                                                             HapticsManager.performTick(context, settings.hapticIntensity)
                                                         }
                                                     },
                                                     onDragEnd = {
+                                                        if (dragStartActiveIndex != -1 && projectedTargetIndex != -1 && dragStartActiveIndex != projectedTargetIndex) {
+                                                            settings.moveToolbarAction(dragStartActiveIndex, projectedTargetIndex)
+                                                            HapticsManager.performTap(context, settings.hapticIntensity)
+                                                        }
                                                         draggedActionId = null
+                                                        dragStartActiveIndex = -1
                                                         dragOffsetY = 0f
+                                                        projectedTargetIndex = -1
                                                     },
                                                     onDragCancel = {
                                                         draggedActionId = null
+                                                        dragStartActiveIndex = -1
                                                         dragOffsetY = 0f
+                                                        projectedTargetIndex = -1
                                                     }
                                                 )
                                             },

@@ -218,6 +218,19 @@ class BrowserSettings {
     var youtubeCellularResolution by mutableStateOf("480p")
     var isTwitchEnhancerEnabled by mutableStateOf(true)
 
+    // SponsorBlock Customizations
+    var sponsorBlockShowMarkers by mutableStateOf(true)
+    var sponsorBlockShowNotice by mutableStateOf(true)
+    var sponsorBlockSkipSponsors by mutableStateOf(true)
+    var sponsorBlockSkipIntros by mutableStateOf(true)
+    var sponsorBlockSkipOutros by mutableStateOf(true)
+    var sponsorBlockSkipSelfPromo by mutableStateOf(true)
+
+    // YouTube Enhancer Customizations
+    var youtubeEnhancerCinemaMode by mutableStateOf(false)
+    var youtubeEnhancerBlockAnnotations by mutableStateOf(true)
+    var youtubeEnhancerAutoExpandDesc by mutableStateOf(false)
+
     // Dynamic toolbar actions
     val toolbarActions = mutableStateListOf<ToolbarAction>().apply {
         addAll(ToolbarAction.defaultActions)
@@ -466,6 +479,15 @@ class BrowserSettings {
         youtubeWifiResolution = prefs.getString("media_yt_wifi_res", youtubeWifiResolution) ?: youtubeWifiResolution
         youtubeCellularResolution = prefs.getString("media_yt_cellular_res", youtubeCellularResolution) ?: youtubeCellularResolution
         isTwitchEnhancerEnabled = prefs.getBoolean("media_twitch_enhancer", isTwitchEnhancerEnabled)
+        sponsorBlockShowMarkers = prefs.getBoolean("media_sb_show_markers", sponsorBlockShowMarkers)
+        sponsorBlockShowNotice = prefs.getBoolean("media_sb_show_notice", sponsorBlockShowNotice)
+        sponsorBlockSkipSponsors = prefs.getBoolean("media_sb_skip_sponsors", sponsorBlockSkipSponsors)
+        sponsorBlockSkipIntros = prefs.getBoolean("media_sb_skip_intros", sponsorBlockSkipIntros)
+        sponsorBlockSkipOutros = prefs.getBoolean("media_sb_skip_outros", sponsorBlockSkipOutros)
+        sponsorBlockSkipSelfPromo = prefs.getBoolean("media_sb_skip_selfpromo", sponsorBlockSkipSelfPromo)
+        youtubeEnhancerCinemaMode = prefs.getBoolean("media_yt_cinema_mode", youtubeEnhancerCinemaMode)
+        youtubeEnhancerBlockAnnotations = prefs.getBoolean("media_yt_block_annotations", youtubeEnhancerBlockAnnotations)
+        youtubeEnhancerAutoExpandDesc = prefs.getBoolean("media_yt_auto_expand_desc", youtubeEnhancerAutoExpandDesc)
 
         // Toolbar actions
         val savedActions = prefs.getString("toolbar_actions_csv", null)
@@ -652,6 +674,15 @@ class BrowserSettings {
             putString("media_yt_wifi_res", youtubeWifiResolution)
             putString("media_yt_cellular_res", youtubeCellularResolution)
             putBoolean("media_twitch_enhancer", isTwitchEnhancerEnabled)
+            putBoolean("media_sb_show_markers", sponsorBlockShowMarkers)
+            putBoolean("media_sb_show_notice", sponsorBlockShowNotice)
+            putBoolean("media_sb_skip_sponsors", sponsorBlockSkipSponsors)
+            putBoolean("media_sb_skip_intros", sponsorBlockSkipIntros)
+            putBoolean("media_sb_skip_outros", sponsorBlockSkipOutros)
+            putBoolean("media_sb_skip_selfpromo", sponsorBlockSkipSelfPromo)
+            putBoolean("media_yt_cinema_mode", youtubeEnhancerCinemaMode)
+            putBoolean("media_yt_block_annotations", youtubeEnhancerBlockAnnotations)
+            putBoolean("media_yt_auto_expand_desc", youtubeEnhancerAutoExpandDesc)
 
             putBoolean("home_show_clock_date", pandaHomeSettings.showClockAndDate)
             putBoolean("home_show_weather", pandaHomeSettings.showWeather)
