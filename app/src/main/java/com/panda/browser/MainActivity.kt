@@ -228,6 +228,9 @@ class MainActivity : ComponentActivity() {
         CpuBoostManager.onPause()
         activeSettings?.saveToPreferences(applicationContext)
         tabManager?.saveTabsState(applicationContext)
+        try {
+            android.webkit.CookieManager.getInstance().flush()
+        } catch (_: Throwable) {}
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -244,5 +247,8 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         activeSettings?.saveToPreferences(applicationContext)
         tabManager?.saveTabsState(applicationContext)
+        try {
+            android.webkit.CookieManager.getInstance().flush()
+        } catch (_: Throwable) {}
     }
 }

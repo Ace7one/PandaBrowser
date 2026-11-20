@@ -63,12 +63,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -810,6 +814,9 @@ fun BrowserScreen(
                                     },
                                     onRequestChildWindowClose = { child ->
                                         if (popupWebViewDialog == child) {
+                                            try {
+                                                CookieManager.getInstance().flush()
+                                            } catch (_: Throwable) {}
                                             popupWebViewDialog?.destroy()
                                             popupWebViewDialog = null
                                         }
@@ -871,9 +878,14 @@ fun BrowserScreen(
             Surface(
                 modifier = Modifier
                     .align(if (isToolbarAtTop) Alignment.TopCenter else Alignment.BottomCenter)
-                    .imePadding()
-                    .then(if (isToolbarAtTop) Modifier.statusBarsPadding() else Modifier.navigationBarsPadding())
-                    .padding(horizontal = pillPaddingHorizontal, vertical = 10.dp)
+                    .then(
+                        if (isToolbarAtTop) {
+                            Modifier.statusBarsPadding()
+                        } else {
+                            Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                        }
+                    )
+                    .padding(horizontal = pillPaddingHorizontal, vertical = 6.dp)
                     .fillMaxWidth()
                     .graphicsLayer {
                         translationY = toolbarTranslationY
@@ -1600,6 +1612,18 @@ fun BrowserScreen(
                 },
                 onCloseTab = { tabId ->
                     triggerTapHaptic()
+                    val closedTab = tabManager.tabs.firstOrNull { it.id == tabId }
+                    if (closedTab?.isPrivate == true) {
+                        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE)) {
+                            try {
+                                androidx.webkit.ProfileStore.getInstance().deleteProfile("private_profile_$tabId")
+                            } catch (_: Throwable) {}
+                        }
+                    } else {
+                        try {
+                            CookieManager.getInstance().flush()
+                        } catch (_: Throwable) {}
+                    }
                     tabManager.closeTab(tabId, fallbackUrl = browserSettings.getEffectiveHomeUrl())
                     coroutineScope.launch {
                         val result = snackbarHostState.showSnackbar(
@@ -1890,6 +1914,9 @@ fun BrowserScreen(
             if (popupWebViewDialog != null) {
                 androidx.compose.ui.window.Dialog(
                     onDismissRequest = {
+                        try {
+                            CookieManager.getInstance().flush()
+                        } catch (_: Throwable) {}
                         popupWebViewDialog?.destroy()
                         popupWebViewDialog = null
                     },
@@ -1917,6 +1944,9 @@ fun BrowserScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 IconButton(onClick = {
+                                    try {
+                                        CookieManager.getInstance().flush()
+                                    } catch (_: Throwable) {}
                                     popupWebViewDialog?.destroy()
                                     popupWebViewDialog = null
                                 }) {
@@ -2458,6 +2488,143 @@ private fun buildDocumentStartScript(browserSettings: BrowserSettings): String {
     if (browserSettings.siteSettings.notifications == SitePermissionState.BLOCKED) {
         jsList.add("if (window.Notification) { window.Notification.requestPermission = () => Promise.resolve('denied'); window.Notification.permission = 'denied'; }")
     }
+
+    // YouTube SPA Ad Stripper, Parameter Cleaner & Navigation Observer at DocumentStart
+    jsList.add("""
+        try {
+            if (location.hostname.indexOf('youtube.com') !== -1 || location.hostname.indexOf('youtu.be') !== -1) {
+                function stripYtAds(obj) {
+                    if (!obj || typeof obj !== 'object') return obj;
+                    if (Array.isArray(obj)) {
+                        for (var i = 0; i < obj.length; i++) {
+                            stripYtAds(obj[i]);
+                        }
+                        return obj;
+                    }
+                    delete obj.adPlacements;
+                    delete obj.playerAds;
+                    delete obj.adSlots;
+                    delete obj.adBreakHeartbeatParams;
+                    delete obj.playbackTracking;
+                    for (var key in obj) {
+                        if (Object.prototype.hasOwnProperty.call(obj, key)) {
+                            if (typeof obj[key] === 'object') {
+                                stripYtAds(obj[key]);
+                            }
+                        }
+                    }
+                    return obj;
+                }
+
+                try {
+                    var _ytInitialPlayerResponse = window.ytInitialPlayerResponse;
+                    Object.defineProperty(window, 'ytInitialPlayerResponse', {
+                        get: function() { return _ytInitialPlayerResponse; },
+                        set: function(val) { _ytInitialPlayerResponse = stripYtAds(val); },
+                        configurable: true
+                    });
+                    if (_ytInitialPlayerResponse) {
+                        stripYtAds(_ytInitialPlayerResponse);
+                    }
+                } catch (_) {}
+
+                try {
+                    var origFetch = window.fetch;
+                    window.fetch = function(input, init) {
+                        var urlStr = (typeof input === 'string') ? input : (input && input.url ? input.url : '');
+                        var promise = origFetch.apply(this, arguments);
+                        if (urlStr.indexOf('/youtubei/v1/player') !== -1) {
+                            return promise.then(function(response) {
+                                return response.clone().json().then(function(data) {
+                                    stripYtAds(data);
+                                    return new Response(JSON.stringify(data), {
+                                        status: response.status,
+                                        statusText: response.statusText,
+                                        headers: response.headers
+                                    });
+                                }).catch(function() {
+                                    return response;
+                                });
+                            });
+                        }
+                        return promise;
+                    };
+                } catch (_) {}
+
+                try {
+                    var origOpen = XMLHttpRequest.prototype.open;
+                    var origSend = XMLHttpRequest.prototype.send;
+                    XMLHttpRequest.prototype.open = function(method, url) {
+                        this._pandaUrl = url;
+                        return origOpen.apply(this, arguments);
+                    };
+                    XMLHttpRequest.prototype.send = function() {
+                        if (this._pandaUrl && typeof this._pandaUrl === 'string' && this._pandaUrl.indexOf('/youtubei/v1/player') !== -1) {
+                            this.addEventListener('readystatechange', function() {
+                                if (this.readyState === 4 && this.status === 200) {
+                                    try {
+                                        var data = JSON.parse(this.responseText);
+                                        stripYtAds(data);
+                                        Object.defineProperty(this, 'responseText', { value: JSON.stringify(data), configurable: true });
+                                        Object.defineProperty(this, 'response', { value: JSON.stringify(data), configurable: true });
+                                    } catch (_) {}
+                                }
+                            }, true);
+                        }
+                        return origSend.apply(this, arguments);
+                    };
+                } catch (_) {}
+
+                function cleanYtTracking(u) {
+                    if (!u || typeof u !== 'string') return u;
+                    return u.replace(/([?&])(?:pp|si)=[^&]*&?/g, function(match, p1) {
+                        return p1 === '?' ? '?' : '';
+                    }).replace(/[?&]${'$'}/, '');
+                }
+
+                try {
+                    var origPushState = history.pushState;
+                    history.pushState = function(state, title, url) {
+                        return origPushState.call(this, state, title, cleanYtTracking(url) || url);
+                    };
+                    var origReplaceState = history.replaceState;
+                    history.replaceState = function(state, title, url) {
+                        return origReplaceState.call(this, state, title, cleanYtTracking(url) || url);
+                    };
+                } catch (_) {}
+
+                function setupYtAdObserver() {
+                    var observer = new MutationObserver(function() {
+                        var player = document.querySelector('.html5-video-player, #movie_player');
+                        if (player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'))) {
+                            var skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .videoAdUiSkipButton');
+                            if (skipBtn) {
+                                try { skipBtn.click(); } catch(_) {}
+                            }
+                            var v = player.querySelector('video') || document.querySelector('video');
+                            if (v && isFinite(v.duration) && v.duration > 0 && v.duration < 180) {
+                                v.currentTime = v.duration;
+                            }
+                        }
+                    });
+                    if (document.documentElement) {
+                        observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+                    }
+                }
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', setupYtAdObserver);
+                } else {
+                    setupYtAdObserver();
+                }
+                window.addEventListener('yt-navigate-finish', function() {
+                    var v = document.querySelector('video');
+                    if (v && v.paused && v.autoplay) {
+                        try { v.play(); } catch (_) {}
+                    }
+                });
+            }
+        } catch (_) {}
+    """.trimIndent())
     return if (jsList.isNotEmpty()) {
         "try {\n" + jsList.joinToString("\n") + "\n} catch (_) {}"
     } else {
@@ -2664,23 +2831,47 @@ private fun injectMediaEnhancements(
             jsBuilder.append("""
                 if (!window.__panda_ryd_injected) {
                     window.__panda_ryd_injected = true;
-                    try {
+                    var lastRydVideoId = null;
+
+                    function updateRydDislikes() {
                         var m = window.location.href.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
-                        if (m && m[1]) {
-                            fetch('https://returnyoutubedislikeapi.com/votes?videoId=' + m[1])
-                                .then(function(r) { return r.json(); })
-                                .then(function(d) {
-                                    if (d && typeof d.dislikes === 'number') {
-                                        var txt = d.dislikes >= 1000 ? (d.dislikes/1000).toFixed(1) + 'K' : d.dislikes.toString();
-                                        var target = document.querySelector('dislike-button-view-model button, #dislike-button button, .slim-video-action-bar-actions button');
-                                        if (target) {
-                                            var lbl = target.querySelector('.yt-spec-button-shape-next__button-text-content, span');
-                                            if (lbl) { lbl.innerText = txt; }
+                        if (!m || !m[1]) return;
+                        var vid = m[1];
+                        if (vid === lastRydVideoId) return;
+                        lastRydVideoId = vid;
+
+                        fetch('https://returnyoutubedislikeapi.com/votes?videoId=' + vid)
+                            .then(function(r) { return r.json(); })
+                            .then(function(d) {
+                                if (d && typeof d.dislikes === 'number') {
+                                    var txt = d.dislikes >= 1000 ? (d.dislikes/1000).toFixed(1) + 'K' : d.dislikes.toString();
+                                    var target = document.querySelector(
+                                        'dislike-button-view-model button, ' +
+                                        'segmented-like-dislike-button-view-model button:nth-of-type(2), ' +
+                                        'yt-segmented-like-dislike-button-view-model button:nth-of-type(2), ' +
+                                        '#dislike-button button, ' +
+                                        'button[aria-label*="dislike" i], ' +
+                                        'button[aria-label*="Dislike"]'
+                                    );
+                                    if (target && !target.closest('ytm-subscribe-button-renderer, ytd-subscribe-button-renderer, .subscribe-button, [aria-label*="subscribe" i]')) {
+                                        var lbl = target.querySelector('.yt-spec-button-shape-next__button-text-content, span:not(.yt-icon)');
+                                        if (lbl) {
+                                            lbl.innerText = txt;
+                                        } else {
+                                            var span = document.createElement('span');
+                                            span.className = 'panda-ryd-label';
+                                            span.style.marginLeft = '6px';
+                                            span.innerText = txt;
+                                            target.appendChild(span);
                                         }
                                     }
-                                }).catch(function(_) {});
-                        }
-                    } catch(_) {}
+                                }
+                            }).catch(function(_) {});
+                    }
+
+                    updateRydDislikes();
+                    window.addEventListener('yt-navigate-finish', updateRydDislikes);
+                    setInterval(updateRydDislikes, 1500);
                 }
             """.trimIndent()).append("\n")
         }
@@ -2867,7 +3058,7 @@ class NestedScrollWebView @JvmOverloads constructor(
  * Creates and configures a clean, hardware-accelerated WebView instance
  * with zero-DOM-injection ad-blocking, scroll listener, touch listener, cookie management, and DNT.
  */
-@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility", "WrongConstant")
 private fun createConfiguredWebView(
     context: Context,
     tabId: String,
@@ -3228,6 +3419,12 @@ private fun createConfiguredWebView(
                     dbHelper.addHistory(view?.title ?: url, url)
                 }
 
+                if (!isPrivateTab) {
+                    try {
+                        CookieManager.getInstance().flush()
+                    } catch (_: Throwable) {}
+                }
+
                 (view?.parent as? SwipeRefreshLayout)?.let { srl ->
                     srl.post { srl.isRefreshing = false }
                 }
@@ -3237,6 +3434,20 @@ private fun createConfiguredWebView(
 
                 // Trigger subtle haptic pulse when page finish loads
                 onPageFinishedSuccess()
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                if (!url.isNullOrBlank()) {
+                    val cleanUrl = com.panda.browser.engine.TrackingStripper.stripTrackingParameters(url)
+                    tabManager.updateTab(tabId) {
+                        it.copy(
+                            url = cleanUrl,
+                            canGoBack = view?.canGoBack() ?: false,
+                            canGoForward = view?.canGoForward() ?: false
+                        )
+                    }
+                }
             }
 
             override fun onReceivedError(
@@ -3256,6 +3467,10 @@ private fun createConfiguredWebView(
         }
 
         webChromeClient = object : WebChromeClient() {
+            override fun getDefaultVideoPoster(): Bitmap? {
+                return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            }
+
             override fun onCreateWindow(
                 view: WebView?,
                 isDialog: Boolean,
@@ -3283,6 +3498,9 @@ private fun createConfiguredWebView(
                 }
                 childWebView.webChromeClient = object : WebChromeClient() {
                     override fun onCloseWindow(window: WebView?) {
+                        try {
+                            CookieManager.getInstance().flush()
+                        } catch (_: Throwable) {}
                         onRequestChildWindowClose(childWebView)
                     }
                 }

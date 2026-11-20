@@ -131,6 +131,12 @@ class TabManager(initialHomeUrl: String = "panda://home") {
 
         accessOrder.remove(tabId)
 
+        if (!targetTab.isPrivate) {
+            try {
+                android.webkit.CookieManager.getInstance().flush()
+            } catch (_: Throwable) {}
+        }
+
         // Free WebView resource
         webViewPool.remove(tabId)?.apply {
             stopLoading()

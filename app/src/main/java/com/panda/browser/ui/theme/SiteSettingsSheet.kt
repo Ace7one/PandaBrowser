@@ -774,6 +774,37 @@ fun SiteSettingsSheet(
         }
     }
 
+    val originsList = remember { mutableStateListOf<Pair<String, Long>>() }
+    var isOriginLoading by remember { mutableStateOf(false) }
+
+    fun refreshOrigins() {
+        isOriginLoading = true
+        try {
+            android.webkit.WebStorage.getInstance().getOrigins { map ->
+                originsList.clear()
+                if (map != null) {
+                    for ((_, originObj) in map) {
+                        if (originObj is android.webkit.WebStorage.Origin) {
+                            originsList.add(originObj.origin to originObj.usage)
+                        }
+                    }
+                }
+                isOriginLoading = false
+            }
+        } catch (_: Exception) {
+            isOriginLoading = false
+        }
+    }
+
+    fun formatUsage(usage: Long): String {
+        return when {
+            usage <= 0L -> "Cookies only"
+            usage < 1024L -> "< 1 KB data stored"
+            usage < 1024L * 1024L -> "${usage / 1024L} KB data stored"
+            else -> String.format(java.util.Locale.US, "%.1f MB data stored", usage / (1024.0 * 1024.0))
+        }
+    }
+
     // Delete All Site Data Confirmation Dialog
     if (showDeleteAllDataConfirmDialog) {
         AlertDialog(
@@ -795,10 +826,28 @@ fun SiteSettingsSheet(
                     onClick = {
                         triggerTapHaptic()
                         try {
-                            android.webkit.WebStorage.getInstance().deleteAllData()
+                            val webStorage = android.webkit.WebStorage.getInstance()
+                            val originsToDelete = originsList.map { it.first }.toList()
+                            for (origin in originsToDelete) {
+                                webStorage.deleteOrigin(origin)
+                            }
+                            webStorage.deleteAllData()
                             val cookieManager = android.webkit.CookieManager.getInstance()
-                            cookieManager.removeAllCookies(null)
-                            cookieManager.flush()
+                            cookieManager.removeAllCookies {
+                                cookieManager.flush()
+                            }
+                            try { context.cacheDir.deleteRecursively() } catch (_: Exception) {}
+                            originsList.clear()
+                            webStorage.getOrigins { map ->
+                                originsList.clear()
+                                if (map != null) {
+                                    for ((_, originObj) in map) {
+                                        if (originObj is android.webkit.WebStorage.Origin) {
+                                            originsList.add(originObj.origin to originObj.usage)
+                                        }
+                                    }
+                                }
+                            }
                         } catch (_: Exception) {}
                         HapticsManager.performDismiss(context, settings.hapticIntensity)
                         showDeleteAllDataConfirmDialog = false
@@ -822,25 +871,8 @@ fun SiteSettingsSheet(
 
     // Stored Site Data Viewer Sheet
     if (showSiteDataViewerSheet) {
-        val originsList = remember { mutableStateListOf<Pair<String, Long>>() }
-        var isOriginLoading by remember { mutableStateOf(true) }
-
         LaunchedEffect(Unit) {
-            try {
-                android.webkit.WebStorage.getInstance().getOrigins { map ->
-                    originsList.clear()
-                    if (map != null) {
-                        for ((_, originObj) in map) {
-                            if (originObj is android.webkit.WebStorage.Origin) {
-                                originsList.add(originObj.origin to originObj.usage)
-                            }
-                        }
-                    }
-                    isOriginLoading = false
-                }
-            } catch (_: Exception) {
-                isOriginLoading = false
-            }
+            refreshOrigins()
         }
 
         ModalBottomSheet(
@@ -941,7 +973,7 @@ fun SiteSettingsSheet(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${(usage / 1024L).coerceAtLeast(1L)} KB data stored",
+                                            text = formatUsage(usage),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.outline
                                         )
@@ -973,14 +1005,19 @@ fun SiteSettingsSheet(
                 // Delete all site data button at the bottom
                 Button(
                     onClick = {
-                        triggerTapHaptic()
-                        showDeleteAllDataConfirmDialog = true
+                        if (originsList.isNotEmpty()) {
+                            triggerTapHaptic()
+                            showDeleteAllDataConfirmDialog = true
+                        }
                     },
+                    enabled = originsList.isNotEmpty() && !isOriginLoading,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        contentColor = MaterialTheme.colorScheme.onError,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
                     )
                 ) {
                     Icon(imageVector = Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(20.dp))

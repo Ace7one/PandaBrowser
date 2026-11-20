@@ -45,7 +45,11 @@ object TrackingStripper {
         "utm_brand",
         "utm_social-type",
         "utm_reader",
-        "utm_referrer"
+        "utm_referrer",
+
+        // Video & Media Tracking
+        "pp",
+        "si"
     )
 
     /**
