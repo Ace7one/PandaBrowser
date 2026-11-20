@@ -17,9 +17,12 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -124,6 +127,9 @@ fun TabSwitcherView(
     var currentSection by remember { mutableStateOf(TabSection.OPEN_TABS) }
     var longPressedTab by remember { mutableStateOf<BrowserTab?>(null) }
     var selectedTabId by remember(activeTabId) { mutableStateOf(activeTabId) }
+    var draggingIndex by remember { mutableStateOf<Int?>(null) }
+    var dropTargetIndex by remember { mutableStateOf<Int?>(null) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
 
     AnimatedVisibility(
         visible = visible,
@@ -212,6 +218,8 @@ fun TabSwitcherView(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         itemsIndexed(items = tabs, key = { _, tab -> tab.id }) { index, tab ->
+                                            val isDragging = draggingIndex == index
+                                            val isDropTarget = dropTargetIndex == index && draggingIndex != null && draggingIndex != index
                                             InteractiveTabCard(
                                                 tab = tab,
                                                 index = index,
@@ -219,6 +227,8 @@ fun TabSwitcherView(
                                                 isActive = tab.id == activeTabId,
                                                 isSelected = tab.id == selectedTabId,
                                                 isArchived = false,
+                                                isDragging = isDragging,
+                                                isDropTarget = isDropTarget,
                                                 swipeToCloseEnabled = settings?.swipeToCloseTabs ?: true,
                                                 settings = settings,
                                                 onClick = {
@@ -227,6 +237,30 @@ fun TabSwitcherView(
                                                 },
                                                 onClose = { onCloseTab(tab.id) },
                                                 onLongPress = { longPressedTab = tab },
+                                                onStartDrag = { idx ->
+                                                    draggingIndex = idx
+                                                    dropTargetIndex = idx
+                                                },
+                                                onDragDelta = { deltaX, deltaY ->
+                                                    val fromIdx = draggingIndex ?: return@InteractiveTabCard
+                                                    val cardHeightPx = with(density) { 185.dp.toPx() }
+                                                    val cardWidthPx = with(density) { 160.dp.toPx() }
+                                                    val rowOffset = (deltaY / cardHeightPx).roundToInt()
+                                                    val colOffset = (deltaX / cardWidthPx).roundToInt()
+                                                    val calculated = (fromIdx + rowOffset * 2 + colOffset).coerceIn(0, tabs.size - 1)
+                                                    if (calculated != dropTargetIndex) {
+                                                        dropTargetIndex = calculated
+                                                    }
+                                                },
+                                                onFinishDrag = {
+                                                    val from = draggingIndex
+                                                    val to = dropTargetIndex
+                                                    if (from != null && to != null && from != to) {
+                                                        onMoveTab(from, to)
+                                                    }
+                                                    draggingIndex = null
+                                                    dropTargetIndex = null
+                                                },
                                                 onMove = onMoveTab
                                             )
                                         }
@@ -611,7 +645,6 @@ private fun PillSegment(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun InteractiveTabCard(
     tab: BrowserTab,
@@ -620,11 +653,16 @@ private fun InteractiveTabCard(
     isActive: Boolean,
     isSelected: Boolean,
     isArchived: Boolean,
+    isDragging: Boolean = false,
+    isDropTarget: Boolean = false,
     swipeToCloseEnabled: Boolean = true,
     settings: BrowserSettings? = null,
     onClick: () -> Unit,
     onClose: () -> Unit,
     onLongPress: () -> Unit,
+    onStartDrag: (Int) -> Unit = {},
+    onDragDelta: (Float, Float) -> Unit = { _, _ -> },
+    onFinishDrag: () -> Unit = {},
     onMove: (Int, Int) -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -633,210 +671,256 @@ private fun InteractiveTabCard(
     val offsetX = remember { Animatable(0f) }
     var hasHapticWarnedDismiss by remember { mutableStateOf(false) }
 
-    val borderColor = if (isActive || isSelected) {
+    val borderColor = if (isDragging || isDropTarget || isActive || isSelected) {
         MaterialTheme.colorScheme.primary
     } else {
         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     }
 
-    val containerColor = if (isActive || isSelected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
+    val containerColor = if (isActive || isSelected || isDragging) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDragging) 0.35f else 0.22f)
     } else {
         MaterialTheme.colorScheme.surfaceContainerHigh
     }
 
     val host = NetworkFilter.extractHost(tab.url) ?: tab.url
 
-    OutlinedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(185.dp)
-            .offset { IntOffset(offsetX.value.roundToInt(), 0) }
-            .graphicsLayer {
-                val progress = (kotlin.math.abs(offsetX.value) / 360f).coerceIn(0f, 0.75f)
-                alpha = 1f - progress
-            }
-            .pointerInput(tab.id, swipeToCloseEnabled) {
-                if (swipeToCloseEnabled) {
-                    detectHorizontalDragGestures(
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            val newOffset = offsetX.value + dragAmount
-                            coroutineScope.launch {
-                                offsetX.snapTo(newOffset)
-                            }
-                            val absOffset = kotlin.math.abs(newOffset)
-                            if (absOffset >= 160f && !hasHapticWarnedDismiss) {
-                                com.panda.browser.util.HapticsManager.performTick(context, hapticIntensity)
-                                hasHapticWarnedDismiss = true
-                            } else if (absOffset < 140f) {
-                                hasHapticWarnedDismiss = false
-                            }
-                        },
-                        onDragEnd = {
-                            coroutineScope.launch {
-                                val currentOffset = offsetX.value
-                                hasHapticWarnedDismiss = false
-                                if (kotlin.math.abs(currentOffset) >= 180f) {
-                                    // User swiped tab off the screen -> Close tab with dismiss haptic
-                                    com.panda.browser.util.HapticsManager.performDismiss(context, hapticIntensity)
-                                    val target = if (currentOffset > 0) 1500f else -1500f
-                                    offsetX.animateTo(target, spring(stiffness = Spring.StiffnessMedium))
-                                    onClose()
-                                } else {
-                                    // Snap back within bounds smoothly
-                                    offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
-                                }
-                            }
-                        },
-                        onDragCancel = {
-                            hasHapticWarnedDismiss = false
-                            coroutineScope.launch { offsetX.animateTo(0f) }
-                        }
-                    )
-                }
-            }
-            .clip(RoundedCornerShape(20.dp))
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongPress
-            ),
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(if (isActive || isSelected) 2.dp else 1.dp, borderColor),
-        colors = CardDefaults.outlinedCardColors(containerColor = containerColor)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Top Bar: Favicon/Icon, Title & Close Button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = if (tab.isFrozen) Icons.Rounded.AcUnit else Icons.Rounded.Public,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = if (tab.isFrozen) MaterialTheme.colorScheme.tertiary else if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = tab.title.ifBlank { "Untitled" },
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                IconButton(
-                    onClick = {
-                        com.panda.browser.util.HapticsManager.performDismiss(context, hapticIntensity)
-                        onClose()
-                    },
-                    modifier = Modifier.size(24.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close Tab",
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Preview Body
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (isDropTarget) {
+            // Theme-matched Material You colored drop-target guide bar
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-                    .padding(vertical = 6.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        if (tab.isFrozen) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.25f)
-                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 8.dp)
-                ) {
-                    Text(
-                        text = host,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+        }
 
-                    if (tab.isFrozen) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.tertiaryContainer
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AcUnit,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(11.dp),
-                                    tint = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
-                                Text(
-                                    text = "Frozen (0 RAM)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
+        OutlinedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(185.dp)
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .graphicsLayer {
+                    if (isDragging) {
+                        scaleX = 1.05f
+                        scaleY = 1.05f
+                        shadowElevation = 18f
+                    }
+                    val progress = (kotlin.math.abs(offsetX.value) / 360f).coerceIn(0f, 0.75f)
+                    alpha = if (isDragging) 0.90f else (1f - progress)
+                }
+                .pointerInput(tab.id, swipeToCloseEnabled) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val startTime = System.currentTimeMillis()
+                        val startPos = down.position
+                        var isLongPressed = false
+                        var hasTriggeredDrag = false
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            val elapsed = System.currentTimeMillis() - startTime
+                            val currentPos = change.position
+                            val deltaX = currentPos.x - startPos.x
+                            val deltaY = currentPos.y - startPos.y
+                            val distSq = deltaX * deltaX + deltaY * deltaY
+
+                            if (!change.pressed) {
+                                if (hasTriggeredDrag) {
+                                    onFinishDrag()
+                                } else if (!isLongPressed) {
+                                    if (swipeToCloseEnabled && kotlin.math.abs(offsetX.value) >= 180f) {
+                                        coroutineScope.launch {
+                                            com.panda.browser.util.HapticsManager.performDismiss(context, hapticIntensity)
+                                            val target = if (offsetX.value > 0) 1500f else -1500f
+                                            offsetX.animateTo(target, spring(stiffness = Spring.StiffnessMedium))
+                                            onClose()
+                                        }
+                                    } else {
+                                        if (kotlin.math.abs(offsetX.value) > 0f) {
+                                            coroutineScope.launch { offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium)) }
+                                        }
+                                        if (elapsed < 300L && distSq < 150f) {
+                                            onClick()
+                                        }
+                                    }
+                                }
+                                break
                             }
-                        }
-                    } else if (tab.blockedCount > 0) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Shield,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(12.dp),
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                                Text(
-                                    text = "${tab.blockedCount}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
+
+                            // 1. Stationary hold >= 500ms -> tab settings menu
+                            if (!hasTriggeredDrag && !isLongPressed && elapsed >= 500L && distSq < 300f) {
+                                isLongPressed = true
+                                com.panda.browser.util.HapticsManager.performLongPress(context, hapticIntensity)
+                                onLongPress()
+                            }
+
+                            // 2. Quick hold ~200ms + drag -> move card with drop-target guide bar
+                            if (!isLongPressed && !hasTriggeredDrag && elapsed >= 180L && distSq >= 300f) {
+                                hasTriggeredDrag = true
+                                com.panda.browser.util.HapticsManager.performTick(context, hapticIntensity)
+                                onStartDrag(index)
+                            }
+
+                            if (hasTriggeredDrag) {
+                                change.consume()
+                                onDragDelta(deltaX, deltaY)
+                            } else if (!isLongPressed && swipeToCloseEnabled && kotlin.math.abs(deltaX) > kotlin.math.abs(deltaY) * 1.5f && distSq >= 100f) {
+                                change.consume()
+                                val absOffset = kotlin.math.abs(deltaX)
+                                coroutineScope.launch { offsetX.snapTo(deltaX) }
+                                if (absOffset >= 160f && !hasHapticWarnedDismiss) {
+                                    com.panda.browser.util.HapticsManager.performTick(context, hapticIntensity)
+                                    hasHapticWarnedDismiss = true
+                                } else if (absOffset < 140f) {
+                                    hasHapticWarnedDismiss = false
+                                }
                             }
                         }
                     }
                 }
-            }
+                .clip(RoundedCornerShape(20.dp)),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(if (isDragging || isDropTarget || isActive || isSelected) 2.dp else 1.dp, borderColor),
+            colors = CardDefaults.outlinedCardColors(containerColor = containerColor)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Top Bar: Favicon/Icon, Title & Close Button
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (tab.isFrozen) Icons.Rounded.AcUnit else Icons.Rounded.Public,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = if (tab.isFrozen) MaterialTheme.colorScheme.tertiary else if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = tab.title.ifBlank { "Untitled" },
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
 
-            // Footer URL
-            Text(
-                text = tab.url,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+                    IconButton(
+                        onClick = {
+                            com.panda.browser.util.HapticsManager.performDismiss(context, hapticIntensity)
+                            onClose()
+                        },
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close Tab",
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                // Preview Body
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(vertical = 6.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (tab.isFrozen) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.25f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    ) {
+                        Text(
+                            text = host,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        if (tab.isFrozen) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.tertiaryContainer
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AcUnit,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(11.dp),
+                                        tint = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                    Text(
+                                        text = "Frozen (0 RAM)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                }
+                            }
+                        } else if (tab.blockedCount > 0) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Shield,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(12.dp),
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                    Text(
+                                        text = "${tab.blockedCount}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Footer URL
+                Text(
+                    text = tab.url,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

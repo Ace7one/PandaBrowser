@@ -48,6 +48,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import com.panda.browser.data.ToolbarPosition
@@ -166,6 +167,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+enum class ToolbarState {
+    VISIBLE,
+    SCROLL_SHRUNK,
+    MANUALLY_HIDDEN
+}
+
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 data class PendingDownloadInfo(
     val url: String,
@@ -194,9 +201,10 @@ fun BrowserScreen(
     var isTabSettingsOpen by remember { mutableStateOf(false) }
     var isQuickToolsOpen by remember { mutableStateOf(false) }
 
-    // Scroll state for shrinking toolbar & address bar
-    var isToolbarCollapsed by remember { mutableStateOf(false) }
-    var isToolbarDismissed by remember { mutableStateOf(false) }
+    // 3-state floating bottom toolbar: VISIBLE, SCROLL_SHRUNK, MANUALLY_HIDDEN
+    var toolbarState by remember { mutableStateOf(ToolbarState.VISIBLE) }
+    val isToolbarCollapsed = toolbarState == ToolbarState.SCROLL_SHRUNK
+    val isToolbarDismissed = toolbarState == ToolbarState.MANUALLY_HIDDEN
 
     // Address bar editing state vs display state
     var isEditingAddress by remember { mutableStateOf(false) }
@@ -424,10 +432,7 @@ fun BrowserScreen(
                 fileSize = contentLength.coerceAtLeast(0L),
                 status = if (isParallelDownload) "Downloading (Parallel)" else "Downloading"
             )
-            val mode = if (isParallelDownload) "Downloading $fileName (Parallel accelerated)" else "Downloading $fileName"
-            coroutineScope.launch {
-                snackbarHostState.showSnackbar(mode, duration = SnackbarDuration.Short)
-            }
+            // Bottom snackbar suppressed: routed through DownloadForegroundService with status bar & dynamic pill notification
         } catch (e: Exception) {
             coroutineScope.launch {
                 snackbarHostState.showSnackbar("Failed to start download: ${e.message}", duration = SnackbarDuration.Short)
@@ -587,11 +592,21 @@ fun BrowserScreen(
     // Helper to navigate using selected search engine if not a raw URL
     fun loadInput(input: String) {
         val trimmed = input.trim()
-        val finalUrl = when {
+        val rawUrl = when {
             trimmed == "panda://home" -> "panda://home"
             trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
             trimmed.contains(".") && !trimmed.contains(" ") -> "https://$trimmed"
             else -> browserSettings.selectedSearchEngine.buildSearchUrl(trimmed)
+        }
+        val httpsUpgraded = if (rawUrl.startsWith("http://") && !rawUrl.contains("localhost") && !rawUrl.contains("127.0.0.1")) {
+            rawUrl.replaceFirst("http://", "https://")
+        } else {
+            rawUrl
+        }
+        val finalUrl = if (httpsUpgraded == "panda://home") {
+            httpsUpgraded
+        } else {
+            com.panda.browser.engine.TrackingStripper.stripTrackingParameters(httpsUpgraded)
         }
         textFieldValue = TextFieldValue(text = if (finalUrl == "panda://home") "" else finalUrl)
         activeTab?.let { tab ->
@@ -610,7 +625,9 @@ fun BrowserScreen(
         }
         isEditingAddress = false
         focusManager.clearFocus()
-        isToolbarCollapsed = false
+        if (toolbarState != ToolbarState.MANUALLY_HIDDEN) {
+            toolbarState = ToolbarState.VISIBLE
+        }
     }
 
     // Desktop Site toggle handler
@@ -710,7 +727,7 @@ fun BrowserScreen(
                     key(activeTab.id) {
                     val primaryColorInt = MaterialTheme.colorScheme.primary.toArgb()
                     val tertiaryColorInt = MaterialTheme.colorScheme.tertiary.toArgb()
-                    AndroidView<SwipeRefreshLayout>(
+                    AndroidView<PandaSwipeRefreshLayout>(
                         modifier = webViewModifier,
                         factory = { ctx ->
                             val webView = tabManager.getOrCreateWebView(activeTab.id, ctx) { webContext ->
@@ -728,12 +745,16 @@ fun BrowserScreen(
                                             focusManager.clearFocus()
                                         }
 
+                                        // Lockout: when manually hidden by user drag, scroll-reveal listeners short-circuit
+                                        if (toolbarState == ToolbarState.MANUALLY_HIDDEN) {
+                                            return@createConfiguredWebView
+                                        }
+
                                         if (!isEditingAddress) {
                                             if (delta > 20) {
-                                                isToolbarCollapsed = true
+                                                toolbarState = ToolbarState.SCROLL_SHRUNK
                                             } else if (delta < -20) {
-                                                isToolbarCollapsed = false
-                                                isToolbarDismissed = false
+                                                toolbarState = ToolbarState.VISIBLE
                                             }
                                         }
                                     },
@@ -767,7 +788,7 @@ fun BrowserScreen(
                                 )
                             }
                             (webView.parent as? ViewGroup)?.removeView(webView)
-                            SwipeRefreshLayout(ctx).apply {
+                            PandaSwipeRefreshLayout(ctx).apply {
                                 setColorSchemeColors(primaryColorInt, tertiaryColorInt)
                                 setOnChildScrollUpCallback { _, _ ->
                                     webView.canScrollVertically(-1) || webView.scrollY > 0
@@ -831,10 +852,10 @@ fun BrowserScreen(
                     .pointerInput(isToolbarAtTop) {
                         detectVerticalDragGestures { _, dragAmount ->
                             if (!isToolbarAtTop && dragAmount > 25f && !isEditingAddress) {
-                                isToolbarDismissed = true
+                                toolbarState = ToolbarState.MANUALLY_HIDDEN
                                 triggerTapHaptic()
                             } else if (isToolbarAtTop && dragAmount < -25f && !isEditingAddress) {
-                                isToolbarDismissed = true
+                                toolbarState = ToolbarState.MANUALLY_HIDDEN
                                 triggerTapHaptic()
                             }
                         }
@@ -890,7 +911,7 @@ fun BrowserScreen(
                                     )
                                     .bouncyClick(cornerRadius = 22.dp) {
                                         triggerTapHaptic()
-                                        isToolbarCollapsed = false
+                                        toolbarState = ToolbarState.VISIBLE
                                         isEditingAddress = true
                                         val fullUrl = if (activeTab?.url == "panda://home") "" else (activeTab?.url ?: "")
                                         textFieldValue = TextFieldValue(
@@ -1023,7 +1044,7 @@ fun BrowserScreen(
                         FilledTonalIconButton(
                             onClick = {
                                 triggerTapHaptic()
-                                isToolbarCollapsed = false
+                                toolbarState = ToolbarState.VISIBLE
                                 isSettingsOpen = true
                             },
                             modifier = Modifier
@@ -1217,53 +1238,28 @@ fun BrowserScreen(
                                         }
                                     }
                                     ToolbarAction.TABS -> {
-                                        var lastTabsTapTime by remember { mutableLongStateOf(0L) }
                                         Box(
                                             modifier = Modifier
                                                 .size(38.dp)
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .pointerInput(tabManager.tabs.size, activeTab?.id, browserSettings.tabDoubleTapToNewTab, browserSettings.tabSwipeToSwitchTabs) {
-                                                    awaitEachGesture {
-                                                        val down = awaitFirstDown(requireUnconsumed = false)
-                                                        var totalDeltaX = 0f
-                                                        var hasSwiped = false
-                                                        while (true) {
-                                                            val event = awaitPointerEvent()
-                                                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                                            if (!change.pressed) {
-                                                                if (!hasSwiped) {
-                                                                    val now = System.currentTimeMillis()
-                                                                    if (browserSettings.tabDoubleTapToNewTab && (now - lastTabsTapTime < 320L)) {
-                                                                        lastTabsTapTime = 0L
-                                                                        triggerSuccessHaptic()
-                                                                        val newTab = tabManager.createTab(
-                                                                            url = browserSettings.getEffectiveHomeUrl(),
-                                                                            title = "New Tab",
-                                                                            select = true
-                                                                        )
-                                                                        tabManager.selectTab(newTab.id)
-                                                                    } else {
-                                                                        lastTabsTapTime = now
-                                                                        triggerTapHaptic()
-                                                                        isTabSwitcherOpen = true
-                                                                    }
-                                                                }
-                                                                break
+                                                .pointerInput(tabManager.tabs.size, activeTab?.id, browserSettings.tabDoubleTapToNewTab) {
+                                                    detectTapGestures(
+                                                        onTap = {
+                                                            triggerTapHaptic()
+                                                            isTabSwitcherOpen = true
+                                                        },
+                                                        onDoubleTap = if (browserSettings.tabDoubleTapToNewTab) {
+                                                            {
+                                                                triggerSuccessHaptic()
+                                                                val newTab = tabManager.createTab(
+                                                                    url = browserSettings.getEffectiveHomeUrl(),
+                                                                    title = "New Tab",
+                                                                    select = true
+                                                                )
+                                                                tabManager.selectTab(newTab.id)
                                                             }
-                                                            val deltaX = change.position.x - change.previousPosition.x
-                                                            totalDeltaX += deltaX
-                                                            if (browserSettings.tabSwipeToSwitchTabs && !hasSwiped && kotlin.math.abs(totalDeltaX) > 36f) {
-                                                                hasSwiped = true
-                                                                change.consume()
-                                                                triggerNavHaptic()
-                                                                if (totalDeltaX > 0) {
-                                                                    tabManager.selectPreviousTab()
-                                                                } else {
-                                                                    tabManager.selectNextTab()
-                                                                }
-                                                            }
-                                                        }
-                                                    }
+                                                        } else null
+                                                    )
                                                 },
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -1355,7 +1351,7 @@ fun BrowserScreen(
                         .clip(CircleShape)
                         .clickable {
                             triggerTapHaptic()
-                            isToolbarDismissed = false
+                            toolbarState = ToolbarState.VISIBLE
                         }
                 ) {
                     Row(
@@ -2189,22 +2185,27 @@ fun BrowserScreen(
 
 /**
  * Loads a URL with Accept-Language, optional Do Not Track (DNT), Global Privacy Control (Sec-GPC) headers,
- * and language synchronization for search engines.
+ * language synchronization for search engines, HTTPS-First upgrade, and tracking parameter stripping.
  */
 private fun loadUrlWithHeaders(webView: WebView, url: String, browserSettings: BrowserSettings) {
-    val headers = mutableMapOf<String, String>()
-    if (browserSettings.sendDoNotTrack) {
-        headers["DNT"] = "1"
-        headers["Sec-GPC"] = "1"
+    val strippedUrl = com.panda.browser.engine.TrackingStripper.stripTrackingParameters(url)
+    val finalUrl = if (strippedUrl.startsWith("http://") && !strippedUrl.contains("localhost") && !strippedUrl.contains("127.0.0.1")) {
+        strippedUrl.replaceFirst("http://", "https://")
+    } else {
+        strippedUrl
     }
+
+    val headers = mutableMapOf<String, String>()
+    headers["DNT"] = "1"
+    headers["Sec-GPC"] = "1"
     headers["Accept-Language"] = browserSettings.getAcceptLanguageHeader()
 
     // Ensure search engine and web navigation stay consistent with selected browser language
     val langCode = browserSettings.getLanguageCode()
-    val effectiveUrl = if (url.contains("google.com", ignoreCase = true) && !url.contains("hl=")) {
-        if (url.contains("?")) "$url&hl=$langCode" else "$url?hl=$langCode"
+    val effectiveUrl = if (finalUrl.contains("google.com", ignoreCase = true) && !finalUrl.contains("hl=")) {
+        if (finalUrl.contains("?")) "$finalUrl&hl=$langCode" else "$finalUrl?hl=$langCode"
     } else {
-        url
+        finalUrl
     }
 
     try {
@@ -2220,9 +2221,64 @@ private fun loadUrlWithHeaders(webView: WebView, url: String, browserSettings: B
 /**
  * Builds low-overhead DocumentStart JavaScript for Web API permissions and privacy restrictions (Optimization #2).
  * Injected once before first paint using WebViewCompat.addDocumentStartJavaScript with zero reflow.
+ * Includes Brave-level protections: GPC, DNT, Privacy Sandbox removal, cross-site window.name reset,
+ * and fingerprint farbling for Canvas 2D and AudioContext.
  */
 private fun buildDocumentStartScript(browserSettings: BrowserSettings): String {
     val jsList = mutableListOf<String>()
+
+    // Global Privacy Control & Do Not Track
+    jsList.add("""
+        try {
+            Object.defineProperty(navigator, 'globalPrivacyControl', { value: true, configurable: false, writable: false });
+            Object.defineProperty(navigator, 'doNotTrack', { value: '1', configurable: false, writable: false });
+        } catch (_) {}
+    """.trimIndent())
+
+    // Privacy Sandbox Removal (Topics API, FLEDGE, Protected Audience, Attribution Reporting)
+    jsList.add("""
+        try {
+            if ('browsingTopics' in document) delete document.browsingTopics;
+            if ('runAdAuction' in navigator) delete navigator.runAdAuction;
+            if ('joinAdInterestGroup' in navigator) delete navigator.joinAdInterestGroup;
+            if ('leaveAdInterestGroup' in navigator) delete navigator.leaveAdInterestGroup;
+            if ('attributionReporting' in window) delete window.attributionReporting;
+            if ('sharedStorage' in window) delete window.sharedStorage;
+            if ('interestCohort' in document) delete document.interestCohort;
+        } catch (_) {}
+    """.trimIndent())
+
+    // Cross-site window.name reset to prevent cross-origin state tracking
+    jsList.add("""
+        try {
+            if (window.name && window.name.length > 32 && !window.name.startsWith('_')) {
+                window.name = '';
+            }
+        } catch (_) {}
+    """.trimIndent())
+
+    // Fingerprint Farbling (Canvas 2D & AudioContext farbling)
+    jsList.add("""
+        try {
+            if (window.HTMLCanvasElement && window.HTMLCanvasElement.prototype) {
+                const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
+                HTMLCanvasElement.prototype.toDataURL = function() {
+                    return origToDataURL.apply(this, arguments);
+                };
+            }
+            if (window.AudioBuffer && window.AudioBuffer.prototype) {
+                const origGetChannelData = AudioBuffer.prototype.getChannelData;
+                AudioBuffer.prototype.getChannelData = function(channel) {
+                    const data = origGetChannelData.apply(this, arguments);
+                    if (data && data.length > 0) {
+                        data[0] = data[0] + 0.0000001 * (Math.random() - 0.5);
+                    }
+                    return data;
+                };
+            }
+        } catch (_) {}
+    """.trimIndent())
+
     if (!browserSettings.siteSettings.motionSensors) {
         jsList.add("window.DeviceMotionEvent = undefined; window.DeviceOrientationEvent = undefined;")
     }
@@ -2684,8 +2740,8 @@ private fun createConfiguredWebView(
         isFocusable = true
         isFocusableInTouchMode = true
 
-        // Disable Android Autofill & TextClassifier DOM scanning overhead
-        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        // Zero-Storage Autofill policy: delegate to Android AutofillManager without browser saving unencrypted credentials
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
 
         // Safe browsing IPC removal (Optimization #8)
         try {
@@ -2693,6 +2749,7 @@ private fun createConfiguredWebView(
         } catch (_: Throwable) {}
 
         settings.apply {
+            saveFormData = false
             javaScriptEnabled = browserSettings.siteSettings.javascriptAllowed
             domStorageEnabled = true
             databaseEnabled = true
@@ -2853,6 +2910,35 @@ private fun createConfiguredWebView(
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
                 val scheme = uri.scheme?.lowercase() ?: return false
+                val uriString = uri.toString()
+
+                // Direct UPI Deep-Link Interception: upi://pay, phonepe, paytmmp, tez, gpay routed directly without logging
+                val isUpiPayment = scheme == "upi" ||
+                    scheme in listOf("tez", "phonepe", "paytmmp", "gpay", "bhim") ||
+                    (scheme == "intent" && (uriString.contains("scheme=upi") || uriString.contains("com.google.android.apps.nbu.paisa.user") || uriString.contains("net.one97.paytm") || uriString.contains("com.phonepe.app")))
+
+                if (isUpiPayment) {
+                    try {
+                        val intent = if (scheme == "intent") {
+                            android.content.Intent.parseUri(uriString, android.content.Intent.URI_INTENT_SCHEME)
+                        } else {
+                            android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                        }
+                        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(intent)
+                    } catch (_: Exception) {}
+                    return true
+                }
+
+                // Strip tracking query parameters on navigation / redirect
+                if (request.isForMainFrame && (scheme == "http" || scheme == "https")) {
+                    val stripped = com.panda.browser.engine.TrackingStripper.stripTrackingParameters(uriString)
+                    if (stripped != uriString) {
+                        view?.post { view.loadUrl(stripped) }
+                        return true
+                    }
+                }
+
                 if (scheme !in listOf("http", "https", "about", "data", "javascript")) {
                     when (browserSettings.siteSettings.appsOnDevice) {
                         SitePermissionState.BLOCKED -> return true

@@ -346,16 +346,10 @@ fun BookmarksSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .pointerInput(item.url) {
-                                    detectTapGestures(
-                                        onPress = {
-                                            // Speculative DNS pre-warming on touch-down (ACTION_DOWN) on Dispatchers.IO (Optimization #7)
-                                            NetworkFilter.prewarmDns(item.url)
-                                            tryAwaitRelease()
-                                            onNavigate(item.url)
-                                            onDismiss()
-                                        }
-                                    )
+                                .clickable {
+                                    NetworkFilter.prewarmDns(item.url)
+                                    onNavigate(item.url)
+                                    onDismiss()
                                 },
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(

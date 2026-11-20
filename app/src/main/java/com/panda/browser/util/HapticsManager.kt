@@ -90,9 +90,9 @@ object HapticsManager {
     }
 
     /**
-     * Very sharp, subtle tick for snap-to-reorder tactile feedback.
+     * Very sharp, subtle tick for snap-to-reorder and gesture threshold tactile feedback.
      */
-    fun performTick(context: Context, intensity: Intensity) {
+    fun performTick(context: Context, intensity: Intensity = Intensity.MODERATE) {
         if (intensity == Intensity.OFF) return
         val vibrator = getVibrator(context) ?: return
         if (!vibrator.hasVibrator()) return
@@ -131,6 +131,25 @@ object HapticsManager {
 
         try {
             vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+        } catch (_: Exception) {}
+    }
+
+    /**
+     * Tactile vibration for stationary long press (tab menu, context menu).
+     */
+    fun performLongPress(context: Context, intensity: Intensity) {
+        if (intensity == Intensity.OFF) return
+        val vibrator = getVibrator(context) ?: return
+        if (!vibrator.hasVibrator()) return
+
+        val (duration, amplitude) = when (intensity) {
+            Intensity.SOFT -> 25L to 80
+            Intensity.MODERATE -> 35L to 150
+            Intensity.HARD -> 45L to 255
+            Intensity.OFF -> return
+        }
+        try {
+            vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude))
         } catch (_: Exception) {}
     }
 }

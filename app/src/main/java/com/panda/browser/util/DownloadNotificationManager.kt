@@ -105,6 +105,7 @@ object DownloadNotificationManager {
                 }
 
                 if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                    DownloadForegroundService.stop(appContext)
                     val openIntent = try {
                         val uri = dm.getUriForDownloadedFile(downloadId)
                         val mime = dm.getMimeTypeForDownloadedFile(downloadId)
@@ -141,6 +142,7 @@ object DownloadNotificationManager {
                     } catch (_: SecurityException) {}
                     break
                 } else if (status == DownloadManager.STATUS_FAILED) {
+                    DownloadForegroundService.stop(appContext)
                     val failNotif = NotificationCompat.Builder(appContext, CHANNEL_ID)
                         .setSmallIcon(android.R.drawable.stat_sys_download_done)
                         .setContentTitle(fileName)
@@ -157,37 +159,20 @@ object DownloadNotificationManager {
                     val progressPercent = if (total > 0) ((bytes * 100) / total).toInt().coerceIn(0, 100) else 0
                     val speedText = formatSpeed(smoothedSpeed)
                     val sizeText = if (total > 0) "${formatSize(bytes)} / ${formatSize(total)}" else formatSize(bytes)
-                    val content = "$progressPercent% • $speedText • $sizeText"
-
-                    val ongoingNotif = NotificationCompat.Builder(appContext, CHANNEL_ID)
-                        .setSmallIcon(android.R.drawable.stat_sys_download)
-                        .setContentTitle(fileName)
-                        .setContentText(content)
-                        .setOngoing(true)
-                        .setOnlyAlertOnce(true)
-                        .setShowWhen(false)
-                        .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-                        .apply {
-                            if (total > 0) {
-                                setProgress(100, progressPercent, false)
-                            } else {
-                                setProgress(0, 0, true)
-                            }
-                        }
-                        .build()
-
-                    try {
-                        notifManager.notify(downloadId.toInt(), ongoingNotif)
-                    } catch (_: SecurityException) {}
+                    
+                    DownloadForegroundService.updateProgress(appContext, fileName, progressPercent, speedText, sizeText)
                 }
             }
+            DownloadForegroundService.stop(appContext)
             trackingJobs.remove(downloadId)
         }
+        DownloadForegroundService.start(appContext, fileName)
         trackingJobs[downloadId] = job
     }
 
     fun cancelNotification(context: Context, downloadId: Long) {
         trackingJobs.remove(downloadId)?.cancel()
+        DownloadForegroundService.stop(context.applicationContext)
         try {
             NotificationManagerCompat.from(context).cancel(downloadId.toInt())
         } catch (_: Exception) {}
