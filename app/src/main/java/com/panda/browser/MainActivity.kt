@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
                 val p = getSharedPreferences("panda_prefs", MODE_PRIVATE)
                 // Clean up any legacy rogue home_url_type from panda_prefs so it never overrides user setting
                 if (p.contains("home_url_type")) {
-                    p.edit().remove("home_url_type").commit()
+                    p.edit().remove("home_url_type").apply()
                 }
                 p
             }

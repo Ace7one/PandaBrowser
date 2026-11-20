@@ -22,6 +22,9 @@ import android.view.MotionEvent
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.os.Message
+import androidx.compose.ui.geometry.Offset
+import kotlinx.coroutines.Job
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -237,6 +240,14 @@ fun BrowserScreen(
     var customFullScreenView by remember { mutableStateOf<View?>(null) }
     var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
 
+    // Multi-Window Popup WebView Dialog (OAuth login, Bank OTP, etc.)
+    var popupWebViewDialog by remember { mutableStateOf<WebView?>(null) }
+
+    // Tabs icon unified gesture state
+    var lastTabIconTapTime by remember { mutableLongStateOf(0L) }
+    var lastTabIconTapPos by remember { mutableStateOf(Offset.Zero) }
+    var pendingSingleTapJob by remember { mutableStateOf<Job?>(null) }
+
     val onHideCustomFullScreenView: () -> Unit = {
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null
@@ -309,6 +320,10 @@ fun BrowserScreen(
 
     fun triggerSuccessHaptic() {
         HapticsManager.performSuccess(context, browserSettings.hapticIntensity)
+    }
+
+    fun triggerTickHaptic() {
+        HapticsManager.performTick(context, browserSettings.hapticIntensity)
     }
 
     // Native Storage Access Framework file manager launcher for downloads
@@ -689,7 +704,12 @@ fun BrowserScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = if (isTabSwitcherOpen) Modifier.padding(bottom = 76.dp) else Modifier
+            )
+        },
         containerColor = MaterialTheme.colorScheme.surface
     ) { innerPadding ->
         Box(
@@ -783,6 +803,15 @@ fun BrowserScreen(
                                             )
                                         } else {
                                             enqueueDownload(url, userAgent, contentDisposition, mimetype, contentLength, fileName)
+                                        }
+                                    },
+                                    onRequestChildWindowOpen = { child ->
+                                        popupWebViewDialog = child
+                                    },
+                                    onRequestChildWindowClose = { child ->
+                                        if (popupWebViewDialog == child) {
+                                            popupWebViewDialog?.destroy()
+                                            popupWebViewDialog = null
                                         }
                                     }
                                 )
@@ -1243,23 +1272,90 @@ fun BrowserScreen(
                                                 .size(38.dp)
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .pointerInput(tabManager.tabs.size, activeTab?.id, browserSettings.tabDoubleTapToNewTab) {
-                                                    detectTapGestures(
-                                                        onTap = {
-                                                            triggerTapHaptic()
-                                                            isTabSwitcherOpen = true
-                                                        },
-                                                        onDoubleTap = if (browserSettings.tabDoubleTapToNewTab) {
-                                                            {
-                                                                triggerSuccessHaptic()
-                                                                val newTab = tabManager.createTab(
-                                                                    url = browserSettings.getEffectiveHomeUrl(),
-                                                                    title = "New Tab",
-                                                                    select = true
-                                                                )
-                                                                tabManager.selectTab(newTab.id)
+                                                    awaitEachGesture {
+                                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                                        val startTime = System.currentTimeMillis()
+                                                        val startPos = down.position
+                                                        var isDragLocked = false
+                                                        var hasSwitchedTab = false
+                                                        val touchSlop = viewConfiguration.touchSlop
+
+                                                        while (true) {
+                                                            val event = awaitPointerEvent()
+                                                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                            val dx = change.position.x - startPos.x
+                                                            val dy = change.position.y - startPos.y
+                                                            val absDx = kotlin.math.abs(dx)
+                                                            val absDy = kotlin.math.abs(dy)
+
+                                                            if (!change.pressed) {
+                                                                val elapsed = System.currentTimeMillis() - startTime
+                                                                if (isDragLocked) {
+                                                                    // Drag completed
+                                                                } else if (absDx < touchSlop && absDy < touchSlop && elapsed < 350L) {
+                                                                    val now = System.currentTimeMillis()
+                                                                    val isDoubleTap = browserSettings.tabDoubleTapToNewTab &&
+                                                                        (now - lastTabIconTapTime) < 300L &&
+                                                                        (change.position - lastTabIconTapPos).getDistance() < touchSlop * 2.5f
+
+                                                                    if (isDoubleTap) {
+                                                                        lastTabIconTapTime = 0L
+                                                                        pendingSingleTapJob?.cancel()
+                                                                        pendingSingleTapJob = null
+                                                                        triggerSuccessHaptic()
+                                                                        val newTab = tabManager.createTab(
+                                                                            url = browserSettings.getEffectiveHomeUrl(),
+                                                                            title = "New Tab",
+                                                                            select = true
+                                                                        )
+                                                                        tabManager.selectTab(newTab.id)
+                                                                    } else {
+                                                                        lastTabIconTapTime = now
+                                                                        lastTabIconTapPos = change.position
+                                                                        if (browserSettings.tabDoubleTapToNewTab) {
+                                                                            pendingSingleTapJob?.cancel()
+                                                                            pendingSingleTapJob = coroutineScope.launch {
+                                                                                delay(260L)
+                                                                                triggerTapHaptic()
+                                                                                isTabSwitcherOpen = true
+                                                                            }
+                                                                        } else {
+                                                                            triggerTapHaptic()
+                                                                            isTabSwitcherOpen = true
+                                                                        }
+                                                                    }
+                                                                }
+                                                                break
                                                             }
-                                                        } else null
-                                                    )
+
+                                                            // Immediate Priority on Horizontal Movement: |Δx| > touchSlop AND |Δx| > 1.5 * |Δy|
+                                                            if (!isDragLocked && absDx > touchSlop && absDx > 1.5f * absDy) {
+                                                                isDragLocked = true
+                                                                pendingSingleTapJob?.cancel()
+                                                                pendingSingleTapJob = null
+                                                                lastTabIconTapTime = 0L
+                                                            }
+
+                                                            if (isDragLocked) {
+                                                                change.consume()
+                                                                if (!hasSwitchedTab && absDx >= 36f) {
+                                                                    hasSwitchedTab = true
+                                                                    triggerTickHaptic()
+                                                                    val currentTabs = tabManager.tabs
+                                                                    val currentIndex = currentTabs.indexOfFirst { it.id == activeTab?.id }
+                                                                    if (currentIndex != -1 && currentTabs.isNotEmpty()) {
+                                                                        if (dx > 0) {
+                                                                            val prevIdx = if (currentIndex > 0) currentIndex - 1 else currentTabs.size - 1
+                                                                            tabManager.selectTab(currentTabs[prevIdx].id)
+                                                                        } else {
+                                                                            val nextIdx = (currentIndex + 1) % currentTabs.size
+                                                                            tabManager.selectTab(currentTabs[nextIdx].id)
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
                                                 },
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -1524,6 +1620,14 @@ fun BrowserScreen(
                 canUndoClose = tabManager.recentlyClosedTabs.isNotEmpty(),
                 onCloseAllTabs = {
                     triggerTapHaptic()
+                    if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE)) {
+                        try {
+                            val profileStore = androidx.webkit.ProfileStore.getInstance()
+                            tabManager.tabs.filter { it.isPrivate }.forEach {
+                                profileStore.deleteProfile("private_profile_${it.id}")
+                            }
+                        } catch (_: Throwable) {}
+                    }
                     if (browserSettings.closeAllTabsAction == "EXIT_BROWSER") {
                         tabManager.closeAllTabs(browserSettings.getEffectiveHomeUrl())
                         (context as? android.app.Activity)?.finish()
@@ -1578,173 +1682,191 @@ fun BrowserScreen(
                 }
             )
 
-            // Settings Sheet Panel
-            SettingsSheet(
-                visible = isSettingsOpen,
-                settings = browserSettings,
-                activeTabBlockedCount = activeTab?.blockedCount ?: 0,
-                onDismiss = {
-                    isSettingsOpen = false
-                    browserSettings.saveToPreferences(context)
-                },
-                onNewPrivateTab = {
-                    tabManager.createTab(
-                        url = browserSettings.getEffectiveHomeUrl(),
-                        title = "Private Tab"
-                    )
-                    coroutineScope.launch {
-                        snackbarHostState.showSnackbar("Opened New Private Tab")
+            // Settings Sheet Panel (Deferred for cold-startup speed)
+            if (isSettingsOpen) {
+                SettingsSheet(
+                    visible = isSettingsOpen,
+                    settings = browserSettings,
+                    activeTabBlockedCount = activeTab?.blockedCount ?: 0,
+                    onDismiss = {
+                        isSettingsOpen = false
+                        browserSettings.saveToPreferences(context)
+                    },
+                    onNewPrivateTab = {
+                        tabManager.createTab(
+                            url = browserSettings.getEffectiveHomeUrl(),
+                            title = "Private Tab",
+                            isPrivate = true
+                        )
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar("Opened New Private Tab")
+                        }
+                    },
+                    onHistory = { isHistoryOpen = true },
+                    onDownloads = { isDownloadsOpen = true },
+                    onBookmarks = { isBookmarksOpen = true },
+                    onFindOnPage = {
+                        isFindOnPageOpen = true
+                        findQuery = ""
+                        findActiveIndex = 0
+                        findTotalMatches = 0
+                    },
+                    onToggleDesktopSite = {
+                        toggleDesktopSite()
+                    },
+                    onCustomizeMenu = { isCustomiseToolbarOpen = true },
+                    onZoom = { openZoomControls() },
+                    onTranslate = { triggerTranslate() },
+                    onReadingMode = { triggerReadingMode() },
+                    onShare = { shareCurrentPage() },
+                    onClearBrowsingData = { clearHistory, clearCookies, clearCache, clearStorage, clearDownloads ->
+                        if (clearHistory) dbHelper.clearHistory()
+                        if (clearCookies) {
+                            val cm = CookieManager.getInstance()
+                            cm.removeAllCookies(null)
+                            cm.flush()
+                        }
+                        if (clearCache) {
+                            tabManager.getActiveWebView()?.clearCache(true)
+                            try { context.cacheDir.deleteRecursively() } catch (_: Exception) {}
+                        }
+                        if (clearStorage) {
+                            try { android.webkit.WebStorage.getInstance().deleteAllData() } catch (_: Exception) {}
+                        }
+                        if (clearDownloads) {
+                            dbHelper.clearDownloads()
+                        }
+                        triggerSuccessHaptic()
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar("Browsing data cleared")
+                        }
                     }
-                },
-                onHistory = { isHistoryOpen = true },
-                onDownloads = { isDownloadsOpen = true },
-                onBookmarks = { isBookmarksOpen = true },
-                onFindOnPage = {
-                    isFindOnPageOpen = true
-                    findQuery = ""
-                    findActiveIndex = 0
-                    findTotalMatches = 0
-                },
-                onToggleDesktopSite = {
-                    toggleDesktopSite()
-                },
-                onCustomizeMenu = { isCustomiseToolbarOpen = true },
-                onZoom = { openZoomControls() },
-                onTranslate = { triggerTranslate() },
-                onReadingMode = { triggerReadingMode() },
-                onShare = { shareCurrentPage() },
-                onClearBrowsingData = { clearHistory, clearCookies, clearCache, clearStorage, clearDownloads ->
-                    if (clearHistory) dbHelper.clearHistory()
-                    if (clearCookies) {
-                        val cm = CookieManager.getInstance()
-                        cm.removeAllCookies(null)
-                        cm.flush()
+                )
+            }
+
+            // Site Settings Sheet (Deferred)
+            if (isSiteSettingsSheetOpen) {
+                SiteSettingsSheet(
+                    visible = isSiteSettingsSheetOpen,
+                    settings = browserSettings,
+                    onDismiss = { isSiteSettingsSheetOpen = false }
+                )
+            }
+
+            // History Sheet (Deferred)
+            if (isHistoryOpen) {
+                HistorySheet(
+                    visible = isHistoryOpen,
+                    dbHelper = dbHelper,
+                    settings = browserSettings,
+                    onNavigate = { url -> loadInput(url) },
+                    onDismiss = { isHistoryOpen = false }
+                )
+            }
+
+            // Bookmarks Sheet (Deferred)
+            if (isBookmarksOpen) {
+                BookmarksSheet(
+                    visible = isBookmarksOpen,
+                    currentUrl = activeTab?.url ?: "",
+                    currentTitle = activeTab?.title ?: "",
+                    dbHelper = dbHelper,
+                    onNavigate = { url -> loadInput(url) },
+                    onDismiss = { isBookmarksOpen = false }
+                )
+            }
+
+            // Downloads Sheet (Deferred)
+            if (isDownloadsOpen) {
+                DownloadsSheet(
+                    visible = isDownloadsOpen,
+                    dbHelper = dbHelper,
+                    onDismiss = { isDownloadsOpen = false }
+                )
+            }
+
+            // Quick Tools Sheet (Deferred)
+            if (isQuickToolsOpen) {
+                QuickToolsSheet(
+                    visible = isQuickToolsOpen,
+                    settings = browserSettings,
+                    onDismiss = { isQuickToolsOpen = false },
+                    onNewPrivateTab = {
+                        tabManager.createTab(
+                            url = browserSettings.getEffectiveHomeUrl(),
+                            title = "Private Tab",
+                            isPrivate = true
+                        )
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar("Opened New Private Tab")
+                        }
+                        isQuickToolsOpen = false
+                    },
+                    onHistory = {
+                        isHistoryOpen = true
+                        isQuickToolsOpen = false
+                    },
+                    onDownloads = {
+                        isDownloadsOpen = true
+                        isQuickToolsOpen = false
+                    },
+                    onBookmarks = {
+                        isBookmarksOpen = true
+                        isQuickToolsOpen = false
+                    },
+                    onFindOnPage = {
+                        isFindOnPageOpen = true
+                        isQuickToolsOpen = false
+                    },
+                    onToggleDesktopSite = {
+                        toggleDesktopSite()
+                    },
+                    onZoom = {
+                        openZoomControls()
+                        isQuickToolsOpen = false
+                    },
+                    onTranslate = {
+                        triggerTranslate()
+                        isQuickToolsOpen = false
+                    },
+                    onReadingMode = {
+                        triggerReadingMode()
+                        isQuickToolsOpen = false
+                    },
+                    onShare = {
+                        shareCurrentPage()
+                        isQuickToolsOpen = false
+                    },
+                    onCustomizeToolbar = {
+                        isCustomiseToolbarOpen = true
+                        isQuickToolsOpen = false
                     }
-                    if (clearCache) {
-                        tabManager.getActiveWebView()?.clearCache(true)
-                        try { context.cacheDir.deleteRecursively() } catch (_: Exception) {}
+                )
+            }
+
+            // Customise Toolbar Sheet (Deferred)
+            if (isCustomiseToolbarOpen) {
+                CustomiseToolbarSheet(
+                    visible = isCustomiseToolbarOpen,
+                    settings = browserSettings,
+                    onDismiss = {
+                        isCustomiseToolbarOpen = false
+                        browserSettings.saveToPreferences(context)
                     }
-                    if (clearStorage) {
-                        try { android.webkit.WebStorage.getInstance().deleteAllData() } catch (_: Exception) {}
+                )
+            }
+
+            // Tab Settings Sheet (Deferred)
+            if (isTabSettingsOpen) {
+                TabSettingsSheet(
+                    visible = isTabSettingsOpen,
+                    settings = browserSettings,
+                    onDismiss = {
+                        isTabSettingsOpen = false
+                        browserSettings.saveToPreferences(context)
                     }
-                    if (clearDownloads) {
-                        dbHelper.clearDownloads()
-                    }
-                    triggerSuccessHaptic()
-                    coroutineScope.launch {
-                        snackbarHostState.showSnackbar("Browsing data cleared")
-                    }
-                }
-            )
-
-            // Site Settings Sheet (Direct access from address bar security info)
-            SiteSettingsSheet(
-                visible = isSiteSettingsSheetOpen,
-                settings = browserSettings,
-                onDismiss = { isSiteSettingsSheetOpen = false }
-            )
-
-            // History Sheet
-            HistorySheet(
-                visible = isHistoryOpen,
-                dbHelper = dbHelper,
-                settings = browserSettings,
-                onNavigate = { url -> loadInput(url) },
-                onDismiss = { isHistoryOpen = false }
-            )
-
-            // Bookmarks Sheet
-            BookmarksSheet(
-                visible = isBookmarksOpen,
-                currentUrl = activeTab?.url ?: "",
-                currentTitle = activeTab?.title ?: "",
-                dbHelper = dbHelper,
-                onNavigate = { url -> loadInput(url) },
-                onDismiss = { isBookmarksOpen = false }
-            )
-
-            // Downloads Sheet
-            DownloadsSheet(
-                visible = isDownloadsOpen,
-                dbHelper = dbHelper,
-                onDismiss = { isDownloadsOpen = false }
-            )
-
-            // Quick Tools Sheet (Direct access from 3-dot MoreVert menu in bottom toolbar)
-            QuickToolsSheet(
-                visible = isQuickToolsOpen,
-                settings = browserSettings,
-                onDismiss = { isQuickToolsOpen = false },
-                onNewPrivateTab = {
-                    tabManager.createTab(
-                        url = browserSettings.getEffectiveHomeUrl(),
-                        title = "Private Tab"
-                    )
-                    coroutineScope.launch {
-                        snackbarHostState.showSnackbar("Opened New Private Tab")
-                    }
-                    isQuickToolsOpen = false
-                },
-                onHistory = {
-                    isHistoryOpen = true
-                    isQuickToolsOpen = false
-                },
-                onDownloads = {
-                    isDownloadsOpen = true
-                    isQuickToolsOpen = false
-                },
-                onBookmarks = {
-                    isBookmarksOpen = true
-                    isQuickToolsOpen = false
-                },
-                onFindOnPage = {
-                    isFindOnPageOpen = true
-                    isQuickToolsOpen = false
-                },
-                onToggleDesktopSite = {
-                    toggleDesktopSite()
-                },
-                onZoom = {
-                    openZoomControls()
-                    isQuickToolsOpen = false
-                },
-                onTranslate = {
-                    triggerTranslate()
-                    isQuickToolsOpen = false
-                },
-                onReadingMode = {
-                    triggerReadingMode()
-                    isQuickToolsOpen = false
-                },
-                onShare = {
-                    shareCurrentPage()
-                    isQuickToolsOpen = false
-                },
-                onCustomizeToolbar = {
-                    isCustomiseToolbarOpen = true
-                    isQuickToolsOpen = false
-                }
-            )
-
-            // Customise Toolbar Sheet
-            CustomiseToolbarSheet(
-                visible = isCustomiseToolbarOpen,
-                settings = browserSettings,
-                onDismiss = {
-                    isCustomiseToolbarOpen = false
-                    browserSettings.saveToPreferences(context)
-                }
-            )
-
-            // Tab Settings Sheet (Direct access from Panda Home Screen)
-            TabSettingsSheet(
-                visible = isTabSettingsOpen,
-                settings = browserSettings,
-                onDismiss = {
-                    isTabSettingsOpen = false
-                    browserSettings.saveToPreferences(context)
-                }
-            )
+                )
+            }
 
             // Reading Mode Sheet
             ReaderModeSheet(
@@ -1763,6 +1885,54 @@ fun BrowserScreen(
                     isReaderModeOpen = false
                 }
             )
+
+            // Multi-Window Popup WebView Dialog (OAuth login, Bank OTP, etc.)
+            if (popupWebViewDialog != null) {
+                androidx.compose.ui.window.Dialog(
+                    onDismissRequest = {
+                        popupWebViewDialog?.destroy()
+                        popupWebViewDialog = null
+                    },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 6.dp
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Authentication / Popup",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                IconButton(onClick = {
+                                    popupWebViewDialog?.destroy()
+                                    popupWebViewDialog = null
+                                }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Close Popup")
+                                }
+                            }
+                            AndroidView(
+                                factory = { popupWebViewDialog!! },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
 
             // Interactive Zoom Controls Dialog
             if (isZoomDialogOpen) {
@@ -2710,7 +2880,9 @@ private fun createConfiguredWebView(
     onPageFinishedSuccess: () -> Unit,
     onShowCustomViewCallback: (View?, WebChromeClient.CustomViewCallback?) -> Unit,
     onHideCustomViewCallback: () -> Unit,
-    onInitiateDownload: (url: String, userAgent: String, contentDisposition: String, mimetype: String, contentLength: Long) -> Unit
+    onInitiateDownload: (url: String, userAgent: String, contentDisposition: String, mimetype: String, contentLength: Long) -> Unit,
+    onRequestChildWindowOpen: (WebView) -> Unit = {},
+    onRequestChildWindowClose: (WebView) -> Unit = {}
 ): WebView {
     return NestedScrollWebView(context).apply {
         layoutParams = ViewGroup.LayoutParams(
@@ -2748,6 +2920,19 @@ private fun createConfiguredWebView(
             androidx.webkit.WebSettingsCompat.setSafeBrowsingEnabled(settings, false)
         } catch (_: Throwable) {}
 
+        // Passkeys / WebAuthn support
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_AUTHENTICATION)) {
+            try {
+                androidx.webkit.WebSettingsCompat.setWebAuthenticationSupport(
+                    settings,
+                    androidx.webkit.WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER
+                )
+            } catch (_: Throwable) {}
+        }
+
+        val currentTab = tabManager.tabs.firstOrNull { it.id == tabId }
+        val isPrivateTab = currentTab?.isPrivate == true
+
         settings.apply {
             saveFormData = false
             javaScriptEnabled = browserSettings.siteSettings.javascriptAllowed
@@ -2765,33 +2950,60 @@ private fun createConfiguredWebView(
             builtInZoomControls = true
             displayZoomControls = false
 
-            // Do not use setSupportMultipleWindows(true), as it drops video and link opens
+            // Multi-window support enables OAuth (Google/GitHub/Microsoft) & Bank 3D-Secure OTP popups
             javaScriptCanOpenWindowsAutomatically = browserSettings.siteSettings.popupsAndRedirects
-            setSupportMultipleWindows(false)
+            setSupportMultipleWindows(true)
 
             val defaultUa = WebSettings.getDefaultUserAgent(context)
+            val liveChromeMatch = Regex("Chrome/([0-9.]+)").find(defaultUa)
+            val liveChromeVersion = liveChromeMatch?.groupValues?.get(1) ?: "133.0.0.0"
             if (browserSettings.isDesktopSite) {
                 userAgentString =
-                    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+                    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$liveChromeVersion Safari/537.36"
             } else {
                 userAgentString = defaultUa.replace("; wv", "").replace("Version/4.0 ", "")
             }
         }
 
-        // Apply Cookie policy
-        val cookieManager = CookieManager.getInstance()
-        when (browserSettings.cookiePolicy) {
-            CookiePolicy.ESSENTIAL_ONLY -> {
-                cookieManager.setAcceptCookie(true)
-                cookieManager.setAcceptThirdPartyCookies(this, false)
-            }
-            CookiePolicy.BLOCK_ALL -> {
-                cookieManager.setAcceptCookie(false)
-                cookieManager.setAcceptThirdPartyCookies(this, false)
-            }
-            CookiePolicy.ALLOW_ALL -> {
-                cookieManager.setAcceptCookie(true)
-                cookieManager.setAcceptThirdPartyCookies(this, true)
+        // Multi-Profile isolation for Private Tabs (CookieStore, Cache & Storage partitioning)
+        if (isPrivateTab && androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE)) {
+            try {
+                val profileStore = androidx.webkit.ProfileStore.getInstance()
+                val profileName = "private_profile_$tabId"
+                val profile = profileStore.getOrCreateProfile(profileName)
+                androidx.webkit.WebViewCompat.setProfile(this, profileName)
+                val privateCookieManager = profile.cookieManager
+                when (browserSettings.cookiePolicy) {
+                    CookiePolicy.ESSENTIAL_ONLY -> {
+                        privateCookieManager.setAcceptCookie(true)
+                        privateCookieManager.setAcceptThirdPartyCookies(this, false)
+                    }
+                    CookiePolicy.BLOCK_ALL -> {
+                        privateCookieManager.setAcceptCookie(false)
+                        privateCookieManager.setAcceptThirdPartyCookies(this, false)
+                    }
+                    CookiePolicy.ALLOW_ALL -> {
+                        privateCookieManager.setAcceptCookie(true)
+                        privateCookieManager.setAcceptThirdPartyCookies(this, true)
+                    }
+                }
+            } catch (_: Throwable) {}
+        } else {
+            // Apply standard Cookie policy
+            val cookieManager = CookieManager.getInstance()
+            when (browserSettings.cookiePolicy) {
+                CookiePolicy.ESSENTIAL_ONLY -> {
+                    cookieManager.setAcceptCookie(true)
+                    cookieManager.setAcceptThirdPartyCookies(this, false)
+                }
+                CookiePolicy.BLOCK_ALL -> {
+                    cookieManager.setAcceptCookie(false)
+                    cookieManager.setAcceptThirdPartyCookies(this, false)
+                }
+                CookiePolicy.ALLOW_ALL -> {
+                    cookieManager.setAcceptCookie(true)
+                    cookieManager.setAcceptThirdPartyCookies(this, true)
+                }
             }
         }
 
@@ -3011,8 +3223,8 @@ private fun createConfiguredWebView(
                     )
                 }
 
-                // Automatically record operational browsing history if enabled
-                if (browserSettings.keepBrowsingHistory && !url.isNullOrBlank() && !url.startsWith("about:")) {
+                // Automatically record operational browsing history if enabled (skipped for private tabs)
+                if (!isPrivateTab && browserSettings.keepBrowsingHistory && !url.isNullOrBlank() && !url.startsWith("about:")) {
                     dbHelper.addHistory(view?.title ?: url, url)
                 }
 
@@ -3044,6 +3256,57 @@ private fun createConfiguredWebView(
         }
 
         webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean {
+                if (resultMsg == null) return false
+                // Filter ad popups if user gesture is absent and popups are blocked
+                if (!isUserGesture && !browserSettings.siteSettings.popupsAndRedirects) {
+                    return false
+                }
+                val childWebView = WebView(context)
+                childWebView.settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    setSupportMultipleWindows(true)
+                    val defaultUa = WebSettings.getDefaultUserAgent(context)
+                    val liveChromeMatch = Regex("Chrome/([0-9.]+)").find(defaultUa)
+                    val liveChromeVersion = liveChromeMatch?.groupValues?.get(1) ?: "133.0.0.0"
+                    if (browserSettings.isDesktopSite) {
+                        userAgentString = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$liveChromeVersion Safari/537.36"
+                    } else {
+                        userAgentString = defaultUa.replace("; wv", "").replace("Version/4.0 ", "")
+                    }
+                }
+                childWebView.webChromeClient = object : WebChromeClient() {
+                    override fun onCloseWindow(window: WebView?) {
+                        onRequestChildWindowClose(childWebView)
+                    }
+                }
+                childWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                        return false
+                    }
+                }
+                val transport = resultMsg.obj as? WebView.WebViewTransport
+                if (transport != null) {
+                    transport.webView = childWebView
+                    resultMsg.sendToTarget()
+                    onRequestChildWindowOpen(childWebView)
+                    return true
+                }
+                return false
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                if (window != null) {
+                    onRequestChildWindowClose(window)
+                }
+            }
+
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                 onShowCustomViewCallback(view, callback)
             }

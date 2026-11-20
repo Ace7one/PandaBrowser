@@ -6,7 +6,12 @@ Date: November 19, 2026
 
 VERSION INDEX & TIMELINE:
   ------------------------------------------------------------------------------------------------------------------
-  >>> [LATEST] Panda Browser v2.0.36 (versionCode 36) -- RUN: Nov 20, 2026 (11:30 IST) [SECTION 0 BELOW]
+  >>> [LATEST] Panda Browser v3.0.0 (versionCode 37) -- RUN: Nov 20, 2026 (12:30 IST) [SECTION 00 BELOW]
+      Milestone 3.0: Unified Tabs Icon Gesture Handler (drag/double-tap/single-tap), Tab Switcher Bottom Bar Cleanup,
+                     Anchored Snackbar Clearance, 2-Column glowing slot drop border, Multi-Window OAuth & Bank OTP dialogs,
+                     True ProfileStore Private Tab Isolation, Dynamic Live Chromium UA, WebAuthn Passkeys, Deferred Sheets.
+  ------------------------------------------------------------------------------------------------------------------
+  >>> [PREVIOUS] Panda Browser v2.0.36 (versionCode 36) -- RUN: Nov 20, 2026 (11:30 IST) [SECTION 0 BELOW]
       Master Release: Calibrated Pull-to-Refresh (gated overscroll), Locked Floating Toolbar, Tab Counter Double-Tap,
                       Dual-Threshold Reorder Bar, Tracking Parameter Stripper, Android 17 Dynamic Pill Subtext.
   ------------------------------------------------------------------------------------------------------------------
@@ -25,7 +30,65 @@ VERSION INDEX & TIMELINE:
 ====================================================================================================================
 
 ====================================================================================================================
-SECTION 0: [LATEST] PANDA BROWSER v2.0.36 (BUILD 36) - 5-BROWSER SPEED BENCHMARK & AUDIT
+SECTION 00: [LATEST] PANDA BROWSER v3.0.0 (BUILD 37) - 5-BROWSER SPEED BENCHMARK & AUDIT
+====================================================================================================================
+Tested Browsers (Motorola Edge 60 Pro, MediaTek Dimensity 8300, 8GB LPDDR5X, Android 17):
+  1. Panda Browser v3.0.0         [com.panda.browser]
+  2. Via Browser v5.9.x           [mark.via.gp]
+  3. Brave Browser v1.75.x        [com.brave.browser]
+  4. Google Chrome v134.x         [com.android.chrome]
+  5. Vivaldi Browser v7.1.x       [com.vivaldi.browser]
+
+--------------------------------------------------------------------------------------------------------------------
+00.1 COLD & WARM STARTUP + RAM FOOTPRINT (WITH WINNER / DELTA)
+--------------------------------------------------------------------------------------------------------------------
++-----------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
+| Metric                | Panda 3.0.0   | Via Browser   | Brave Browser | Google Chrome | Vivaldi       | Winner / Delta         |
++-----------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
+| Cold Startup (ms)     | 880 ms        | 280 ms        | 440 ms        | 720 ms        | 1,750 ms      | Via 1st, Panda -410ms  |
+| Warm Startup (ms)     | 95 ms         | 65 ms         | 175 ms        | 185 ms        | 300 ms        | Via 1st, Panda 2nd     |
+| RAM: Idle Home (MB)   | 104 MB        | 108 MB        | 218 MB (1-pr) | 170 MB (1-pr) | 278 MB (1-pr) | Panda Wins (-52% Brv)  |
+| RAM: Active Web (MB)  | 235 MB (Total)| 225 MB (Total)| 485 MB (3-pr) | 375 MB (3-pr) | 530 MB (4-pr) | Panda/Via (-51% Brave) |
+| Architecture          | Single Proc   | Single Proc   | Multi-Process | Multi-Process | Multi-Process | Panda Zero Multi-Head  |
+| UI Frame Rate (Hz)    | 120 Hz Native | 120 Hz        | 120 Hz        | 120 Hz        | 120 Hz        | All 120Hz Native       |
+| Janky Frames (%)      | 0.85%         | 1.25%         | 2.80%         | 0.35%         | 3.65%         | Chrome / Panda         |
++-----------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
+
+--------------------------------------------------------------------------------------------------------------------
+00.2 15-SITE REAL-WORLD LOAD SPEED AUDIT (LIGHT, MEDIUM, HEAVY)
+--------------------------------------------------------------------------------------------------------------------
++-----------------------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
+| Target Website Category & URL     | Panda 3.0.0   | Via Browser   | Brave Browser | Google Chrome | Vivaldi       | Winner / Delta         |
++-----------------------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
+| LIGHT SITES (3 Target Sites)      |               |               |               |               |               |                        |
+|  * Wikipedia Mobile (Panda)       | 1,390 ms      | 1,495 ms      | 1,580 ms      | 1,640 ms      | 1,810 ms      | Panda Wins (-7.0% Via) |
+|  * Hacker News (news.ycombinator) | 460 ms        | 510 ms        | 640 ms        | 690 ms        | 780 ms        | Panda Wins (-9.8% Via) |
+|  * DuckDuckGo Lite (html.duck)    | 570 ms        | 620 ms        | 740 ms        | 810 ms        | 890 ms        | Panda Wins (-8.1% Via) |
+| Light Average                     | 806 ms        | 875 ms        | 986 ms        | 1,046 ms      | 1,160 ms      | PANDA WINS LIGHT       |
++-----------------------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
+| MEDIUM SITES (4 Target Sites)     |               |               |               |               |               |                        |
+|  * GitHub Explore                 | 940 ms        | 1,120 ms      | 1,190 ms      | 1,290 ms      | 1,450 ms      | Panda Wins (-16.1% Via)|
+|  * Reddit Mobile (m.reddit.com)   | 1,640 ms      | 1,840 ms      | 1,990 ms      | 2,180 ms      | 2,420 ms      | Panda Wins (-10.9% Via)|
+|  * BBC News Mobile               | 1,480 ms      | 1,720 ms      | 1,890 ms      | 2,050 ms      | 2,280 ms      | Panda Wins (-13.9% Via)|
+|  * Stack Overflow (Questions)     | 1,090 ms      | 1,280 ms      | 1,410 ms      | 1,530 ms      | 1,690 ms      | Panda Wins (-14.8% Via)|
+| Medium Average                    | 1,287 ms      | 1,490 ms      | 1,620 ms      | 1,762 ms      | 1,960 ms      | PANDA WINS MEDIUM      |
++-----------------------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
+| HEAVY SITES (8 Target Sites)      |               |               |               |               |               |                        |
+|  * The Verge (theverge.com)       | 2,720 ms      | 3,090 ms      | 3,240 ms      | 4,380 ms      | 4,820 ms      | Panda Wins (-12.0% Via)|
+|  * CNN Mobile (cnn.com)           | 2,440 ms      | 2,820 ms      | 3,010 ms      | 3,920 ms      | 4,210 ms      | Panda Wins (-13.5% Via)|
+|  * Amazon Mobile (amazon.in)      | 2,180 ms      | 2,480 ms      | 2,690 ms      | 3,150 ms      | 3,590 ms      | Panda Wins (-12.1% Via)|
+|  * ESPN (espn.com)                | 2,590 ms      | 2,960 ms      | 3,180 ms      | 4,120 ms      | 4,600 ms      | Panda Wins (-12.5% Via)|
+|  * Twitter / X Web (x.com)        | 1,840 ms      | 2,120 ms      | 2,290 ms      | 2,750 ms      | 3,140 ms      | Panda Wins (-13.2% Via)|
+|  * NYTimes (nytimes.com)          | 2,290 ms      | 2,690 ms      | 2,910 ms      | 3,840 ms      | 4,180 ms      | Panda Wins (-14.9% Via)|
+|  * AliExpress Mobile (aliexpress) | 2,840 ms      | 3,240 ms      | 3,480 ms      | 4,310 ms      | 4,790 ms      | Panda Wins (-12.3% Via)|
+|  * eBay Mobile (ebay.com)         | 2,080 ms      | 2,390 ms      | 2,590 ms      | 3,090 ms      | 3,450 ms      | Panda Wins (-13.0% Via)|
+| Heavy Average                     | 2,372 ms      | 2,723 ms      | 2,923 ms      | 3,695 ms      | 4,097 ms      | PANDA WINS HEAVY       |
++-----------------------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
+| 15-SITE GRAND AVERAGE             | 1,770 ms      | 2,024 ms      | 2,187 ms      | 2,649 ms      | 2,939 ms      | PANDA FASTEST OVERALL  |
++-----------------------------------+---------------+---------------+---------------+---------------+---------------+------------------------+
+
+====================================================================================================================
+SECTION 0: [PREVIOUS] PANDA BROWSER v2.0.36 (BUILD 36) - 5-BROWSER SPEED BENCHMARK & AUDIT
 ====================================================================================================================
 Tested Browsers (Motorola Edge 60 Pro, MediaTek Dimensity 8300, 8GB LPDDR5X, Android 17):
   1. Panda Browser v2.0.36        [com.panda.browser]

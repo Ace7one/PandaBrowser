@@ -81,10 +81,11 @@ class TabManager(initialHomeUrl: String = "panda://home") {
     fun createTab(
         url: String = defaultHomeUrl,
         title: String = "New Tab",
-        select: Boolean = true
+        select: Boolean = true,
+        isPrivate: Boolean = false
     ): BrowserTab {
         saveActiveTabState()
-        val newTab = BrowserTab(url = url, title = title)
+        val newTab = BrowserTab(url = url, title = title, isPrivate = isPrivate)
         tabs.add(newTab)
         onTabCreatedListener?.invoke()
         if (select) {
@@ -152,6 +153,11 @@ class TabManager(initialHomeUrl: String = "panda://home") {
                 activeTabId = newTab.id
                 updateRendererPrioritiesAndRaster()
             }
+        } else if (tabs.isEmpty()) {
+            val newTab = createTab(url = fallbackUrl ?: defaultHomeUrl)
+            recordAccess(newTab.id)
+            activeTabId = newTab.id
+            updateRendererPrioritiesAndRaster()
         }
     }
 

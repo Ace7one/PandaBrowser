@@ -359,30 +359,11 @@ fun TabSwitcherView(
                             Text(
                                 text = if (currentSection == TabSection.OPEN_TABS) "Clear all tabs" else "Clear archived",
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
-                        }
-
-                        // Undo button when a tab was recently closed
-                        if (canUndoClose) {
-                            FilledTonalButton(
-                                onClick = onUndoCloseTab,
-                                shape = RoundedCornerShape(24.dp),
-                                modifier = Modifier.height(48.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Undo,
-                                    contentDescription = "Undo",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Undo",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
                         }
 
                         // Bottom Right: Large New Tab button in Material You primary color
@@ -404,9 +385,12 @@ fun TabSwitcherView(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "New Tab",
+                                text = "+ New",
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -645,6 +629,13 @@ private fun PillSegment(
     }
 }
 
+private enum class TabCardGestureMode {
+    IDLE,
+    SWIPE_DISMISS,
+    DRAG_REORDER,
+    LONG_PRESS
+}
+
 @Composable
 private fun InteractiveTabCard(
     tab: BrowserTab,
@@ -668,36 +659,29 @@ private fun InteractiveTabCard(
     val coroutineScope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val hapticIntensity = settings?.hapticIntensity ?: com.panda.browser.util.HapticsManager.Intensity.MODERATE
-    val offsetX = remember { Animatable(0f) }
+    val offsetX = remember(tab.id) { Animatable(0f) }
     var hasHapticWarnedDismiss by remember { mutableStateOf(false) }
 
-    val borderColor = if (isDragging || isDropTarget || isActive || isSelected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    val borderWidth = when {
+        isDragging || isDropTarget -> 3.dp
+        isActive || isSelected -> 2.dp
+        else -> 1.dp
     }
 
-    val containerColor = if (isActive || isSelected || isDragging) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDragging) 0.35f else 0.22f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
+    val borderColor = when {
+        isDragging || isDropTarget || isActive || isSelected -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    }
+
+    val containerColor = when {
+        isDropTarget -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        isActive || isSelected || isDragging -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDragging) 0.35f else 0.22f)
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
 
     val host = NetworkFilter.extractHost(tab.url) ?: tab.url
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        if (isDropTarget) {
-            // Theme-matched Material You colored drop-target guide bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.primary)
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-        }
-
         OutlinedCard(
             modifier = Modifier
                 .fillMaxWidth()
@@ -717,67 +701,103 @@ private fun InteractiveTabCard(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val startTime = System.currentTimeMillis()
                         val startPos = down.position
-                        var isLongPressed = false
-                        var hasTriggeredDrag = false
+                        var gestureMode = TabCardGestureMode.IDLE
+                        var isFinished = false
 
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            val elapsed = System.currentTimeMillis() - startTime
-                            val currentPos = change.position
-                            val deltaX = currentPos.x - startPos.x
-                            val deltaY = currentPos.y - startPos.y
-                            val distSq = deltaX * deltaX + deltaY * deltaY
+                        try {
+                            while (!isFinished) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                val elapsed = System.currentTimeMillis() - startTime
+                                val currentPos = change.position
+                                val deltaX = currentPos.x - startPos.x
+                                val deltaY = currentPos.y - startPos.y
+                                val distSq = deltaX * deltaX + deltaY * deltaY
 
-                            if (!change.pressed) {
-                                if (hasTriggeredDrag) {
-                                    onFinishDrag()
-                                } else if (!isLongPressed) {
-                                    if (swipeToCloseEnabled && kotlin.math.abs(offsetX.value) >= 180f) {
-                                        coroutineScope.launch {
-                                            com.panda.browser.util.HapticsManager.performDismiss(context, hapticIntensity)
-                                            val target = if (offsetX.value > 0) 1500f else -1500f
-                                            offsetX.animateTo(target, spring(stiffness = Spring.StiffnessMedium))
-                                            onClose()
+                                if (!change.pressed) {
+                                    isFinished = true
+                                    when (gestureMode) {
+                                        TabCardGestureMode.DRAG_REORDER -> {
+                                            onFinishDrag()
                                         }
-                                    } else {
-                                        if (kotlin.math.abs(offsetX.value) > 0f) {
-                                            coroutineScope.launch { offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium)) }
+                                        TabCardGestureMode.SWIPE_DISMISS -> {
+                                            if (swipeToCloseEnabled && kotlin.math.abs(offsetX.value) >= 160f) {
+                                                coroutineScope.launch {
+                                                    com.panda.browser.util.HapticsManager.performDismiss(context, hapticIntensity)
+                                                    val target = if (offsetX.value > 0) 1500f else -1500f
+                                                    offsetX.animateTo(target, spring(stiffness = Spring.StiffnessMedium))
+                                                    onClose()
+                                                }
+                                            } else {
+                                                coroutineScope.launch {
+                                                    offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                                                }
+                                            }
                                         }
-                                        if (elapsed < 300L && distSq < 150f) {
-                                            onClick()
+                                        TabCardGestureMode.LONG_PRESS -> {
+                                            // Menu already shown
+                                        }
+                                        TabCardGestureMode.IDLE -> {
+                                            if (elapsed < 300L && distSq < 150f) {
+                                                onClick()
+                                            }
                                         }
                                     }
+                                    break
                                 }
-                                break
-                            }
 
-                            // 1. Stationary hold >= 500ms -> tab settings menu
-                            if (!hasTriggeredDrag && !isLongPressed && elapsed >= 500L && distSq < 300f) {
-                                isLongPressed = true
-                                com.panda.browser.util.HapticsManager.performLongPress(context, hapticIntensity)
-                                onLongPress()
-                            }
+                                if (gestureMode == TabCardGestureMode.IDLE) {
+                                    // Immediate horizontal swipe-to-dismiss (strict horizontal dominance)
+                                    if (swipeToCloseEnabled && kotlin.math.abs(deltaX) > 24f && kotlin.math.abs(deltaX) > kotlin.math.abs(deltaY) * 1.5f) {
+                                        gestureMode = TabCardGestureMode.SWIPE_DISMISS
+                                    }
+                                    // Quick hold ~180ms + movement -> DRAG_REORDER
+                                    else if (elapsed >= 180L && distSq >= 250f) {
+                                        gestureMode = TabCardGestureMode.DRAG_REORDER
+                                        com.panda.browser.util.HapticsManager.performTick(context, hapticIntensity)
+                                        onStartDrag(index)
+                                    }
+                                    // Stationary hold >= 500ms -> LONG_PRESS
+                                    else if (elapsed >= 500L && distSq < 250f) {
+                                        gestureMode = TabCardGestureMode.LONG_PRESS
+                                        com.panda.browser.util.HapticsManager.performLongPress(context, hapticIntensity)
+                                        onLongPress()
+                                    }
+                                }
 
-                            // 2. Quick hold ~200ms + drag -> move card with drop-target guide bar
-                            if (!isLongPressed && !hasTriggeredDrag && elapsed >= 180L && distSq >= 300f) {
-                                hasTriggeredDrag = true
-                                com.panda.browser.util.HapticsManager.performTick(context, hapticIntensity)
-                                onStartDrag(index)
+                                when (gestureMode) {
+                                    TabCardGestureMode.SWIPE_DISMISS -> {
+                                        change.consume()
+                                        val absOffset = kotlin.math.abs(deltaX)
+                                        coroutineScope.launch { offsetX.snapTo(deltaX) }
+                                        if (absOffset >= 160f && !hasHapticWarnedDismiss) {
+                                            com.panda.browser.util.HapticsManager.performTick(context, hapticIntensity)
+                                            hasHapticWarnedDismiss = true
+                                        } else if (absOffset < 140f) {
+                                            hasHapticWarnedDismiss = false
+                                        }
+                                    }
+                                    TabCardGestureMode.DRAG_REORDER -> {
+                                        change.consume()
+                                        onDragDelta(deltaX, deltaY)
+                                    }
+                                    TabCardGestureMode.LONG_PRESS -> {
+                                        change.consume()
+                                    }
+                                    TabCardGestureMode.IDLE -> {
+                                        // Pending decision
+                                    }
+                                }
                             }
-
-                            if (hasTriggeredDrag) {
-                                change.consume()
-                                onDragDelta(deltaX, deltaY)
-                            } else if (!isLongPressed && swipeToCloseEnabled && kotlin.math.abs(deltaX) > kotlin.math.abs(deltaY) * 1.5f && distSq >= 100f) {
-                                change.consume()
-                                val absOffset = kotlin.math.abs(deltaX)
-                                coroutineScope.launch { offsetX.snapTo(deltaX) }
-                                if (absOffset >= 160f && !hasHapticWarnedDismiss) {
-                                    com.panda.browser.util.HapticsManager.performTick(context, hapticIntensity)
-                                    hasHapticWarnedDismiss = true
-                                } else if (absOffset < 140f) {
-                                    hasHapticWarnedDismiss = false
+                        } finally {
+                            if (gestureMode == TabCardGestureMode.DRAG_REORDER) {
+                                onFinishDrag()
+                            }
+                            if (gestureMode != TabCardGestureMode.SWIPE_DISMISS || kotlin.math.abs(offsetX.value) < 160f) {
+                                if (kotlin.math.abs(offsetX.value) > 0f) {
+                                    coroutineScope.launch {
+                                        offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                                    }
                                 }
                             }
                         }
@@ -785,7 +805,7 @@ private fun InteractiveTabCard(
                 }
                 .clip(RoundedCornerShape(20.dp)),
             shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(if (isDragging || isDropTarget || isActive || isSelected) 2.dp else 1.dp, borderColor),
+            border = BorderStroke(borderWidth, borderColor),
             colors = CardDefaults.outlinedCardColors(containerColor = containerColor)
         ) {
             Column(

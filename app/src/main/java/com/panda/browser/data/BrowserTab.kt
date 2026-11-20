@@ -20,5 +20,6 @@ data class BrowserTab(
     val savedState: Bundle? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val isArchived: Boolean = false,
-    val isFrozen: Boolean = false
+    val isFrozen: Boolean = false,
+    val isPrivate: Boolean = false
 )
