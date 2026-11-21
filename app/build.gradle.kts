@@ -13,8 +13,8 @@ android {
         applicationId = "com.panda.browser"
         minSdk = 31
         targetSdk = 37
-        versionCode = 38
-        versionName = "3.0.1"
+        versionCode = 39
+        versionName = "3.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -63,6 +63,6 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
-    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.webkit:webkit:1.14.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
 }

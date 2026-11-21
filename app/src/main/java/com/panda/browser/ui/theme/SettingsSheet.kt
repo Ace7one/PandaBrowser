@@ -49,12 +49,16 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.History
@@ -65,11 +69,16 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tab
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewStream
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.ZoomIn
+import com.panda.browser.data.ToolbarPosition
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import com.panda.browser.data.SettingsBackupManager
@@ -367,15 +376,64 @@ fun SettingsSheet(
         fun matchesSearch(vararg terms: String): Boolean =
             searchQuery.isBlank() || terms.any { it.contains(searchQuery.trim(), ignoreCase = true) }
 
-        val showShield = matchesSearch("privacy shield", "trackers", "ads", "blocked", "default", "browser", "shield", "protect")
-        val showDownloads = matchesSearch("downloads", "network", "download settings", "location", "prompt", "parallel downloading", "auto-open", "transfers")
-        val showBrowsing = matchesSearch("browsing experience", "quick tools", "tiles", "private", "tab management", "tabs", "swipe", "freeze", "history", "browsing history", "reader", "reading mode", "zoom", "translate")
-        val showSearchNav = matchesSearch("search", "search engine", "navigation", "google", "duckduckgo", "bing", "home", "homepage", "home destination")
-        val showPrivacySec = matchesSearch("privacy & security", "tracking prevention", "basic", "balanced", "strict", "clear browsing data", "cache", "cookies", "do not track", "dnt", "cookie", "site settings", "permissions", "javascript", "popups", "media", "streaming", "sponsorblock", "youtube", "dislike", "enhancer", "drm", "background play", "resolution", "cinema")
-        val showDisplay = matchesSearch("display & appearance", "display", "theme", "haptics", "dark mode", "light mode", "amoled", "black", "colors", "animations", "vibration", "refresh rate", "accent")
-        val showBackup = matchesSearch("backup & restore", "backup", "restore", "export", "import", "tweaks", "password")
-        val showAbout = matchesSearch("about", "about panda", "version", "agnish chatterjee", "developer", "licenses", "legal")
-        val hasAnyMatch = showShield || showDownloads || showBrowsing || showSearchNav || showPrivacySec || showDisplay || showBackup || showAbout
+        val isSearching = searchQuery.isNotBlank()
+
+        // Row-level matches
+        val rowShield = matchesSearch("privacy shield", "trackers", "ads", "blocked", "default", "browser", "shield", "protect")
+        val rowDownloads = matchesSearch("downloads", "network", "download settings", "location", "prompt", "parallel downloading", "auto-open", "transfers")
+
+        // Browsing experience rows
+        val rowQuickTools = matchesSearch("quick tools & tiles", "quick tools", "tiles", "shortcuts")
+        val rowTabMgmt = matchesSearch("tab management", "tabs", "swipe to close", "close all tabs", "background freeze", "auto freeze")
+        val rowHistory = matchesSearch("browsing history", "history", "recent", "visited")
+        val showBrowsing = !isSearching || rowQuickTools || rowTabMgmt || rowHistory
+
+        // Search & navigation rows
+        val rowSearchEngine = matchesSearch("search engine", "google", "duckduckgo", "bing", "default search", "search")
+        val rowHomeDest = matchesSearch("home button", "home destination", "homepage", "panda home", "home")
+        val showSearchNav = !isSearching || rowSearchEngine || rowHomeDest
+
+        // Privacy & security rows
+        val rowTracking = matchesSearch("tracking prevention", "trackers", "cryptominers", "fingerprinters", "basic", "balanced", "strict")
+        val rowClearData = matchesSearch("clear browsing data", "clear history", "cache", "cookies", "delete data", "clear data")
+        val rowDnt = matchesSearch("do not track", "dnt", "sec-gpc", "global privacy control", "send do not track")
+        val rowCookies = matchesSearch("reject cookie settings", "cookie", "cookies", "cookie policy", "essential only", "reject all", "allow all")
+        val rowSiteSettings = matchesSearch("site settings", "permissions", "javascript", "popups", "location", "camera", "microphone", "notifications", "auto-revoke", "motion sensors")
+        val rowMediaStream = matchesSearch("media & streaming", "media", "streaming", "sponsorblock", "youtube", "dislike", "enhancer", "drm", "background play", "resolution", "cinema")
+        val showPrivacySec = !isSearching || rowTracking || rowClearData || rowDnt || rowCookies || rowSiteSettings || rowMediaStream
+
+        // Display & appearance rows
+        val rowTheme = matchesSearch("display, theme & haptics", "display", "theme", "dark mode", "light mode", "amoled", "black", "colors", "accent")
+        val rowToolbarLayout = matchesSearch("address bar & toolbar layout", "address bar", "toolbar", "top", "bottom", "classic", "floating", "layout")
+        val showDisplay = !isSearching || rowTheme || rowToolbarLayout
+
+        // Backup & restore rows
+        val rowExport = matchesSearch("export settings", "backup", "export", "tweaks", "pandasafe")
+        val rowRestore = matchesSearch("import settings", "restore", "import", "restore settings")
+        val showBackup = !isSearching || rowExport || rowRestore
+
+        // About row
+        val rowAbout = matchesSearch("about panda", "about", "version", "agnish chatterjee", "developer", "licenses", "legal")
+        val showAbout = !isSearching || rowAbout
+
+        // All 11 Quick Tools indexing
+        val toolNewPrivateTab = isSearching && matchesSearch("new private tab", "private", "incognito", "secret", "tab")
+        val toolHistory = isSearching && matchesSearch("history", "recent", "visited", "browsing")
+        val toolBookmarks = isSearching && matchesSearch("bookmarks", "bookmark", "favorite", "favorites", "saved", "star")
+        val toolDownloads = isSearching && matchesSearch("downloads", "download", "files", "apk")
+        val toolShare = isSearching && matchesSearch("share", "send", "link", "copy url")
+        val toolFindOnPage = isSearching && matchesSearch("find on page", "find", "search page", "ctrl+f", "text")
+        val toolDesktopSite = isSearching && matchesSearch("desktop site", "desktop", "pc", "computer", "request desktop")
+        val toolZoomPage = isSearching && matchesSearch("zoom page", "zoom", "text size", "scale", "font")
+        val toolTranslate = isSearching && matchesSearch("translate", "language")
+        val toolReadingMode = isSearching && matchesSearch("reading mode", "reading", "reader", "article", "simplify")
+        val toolCustomizeToolbar = isSearching && matchesSearch("customise toolbar", "customize toolbar", "customise", "customize", "toolbar", "buttons", "icons", "layout")
+        val hasAnyQuickTool = toolNewPrivateTab || toolHistory || toolBookmarks || toolDownloads || toolShare || toolFindOnPage || toolDesktopSite || toolZoomPage || toolTranslate || toolReadingMode || toolCustomizeToolbar
+
+        val showShield = !isSearching || rowShield
+        val showDownloads = !isSearching || rowDownloads
+
+        val hasAnyMatch = (if (isSearching) rowShield else true) || (if (isSearching) rowDownloads else true) || showBrowsing || showSearchNav || showPrivacySec || showDisplay || showBackup || showAbout || hasAnyQuickTool
 
         androidx.compose.runtime.LaunchedEffect(hasAnyMatch, searchQuery) {
             if (searchQuery.isNotBlank()) {
@@ -604,6 +662,204 @@ fun SettingsSheet(
             }
             }
 
+            if (hasAnyQuickTool) {
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Text(
+                    text = "Quick Tools & Tiles",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        var hasRenderedPrev = false
+                        fun needDivider(): Boolean {
+                            val r = hasRenderedPrev
+                            hasRenderedPrev = true
+                            return r
+                        }
+
+                        if (toolNewPrivateTab) {
+                            if (needDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                            VerticalNavigationRow(
+                                icon = Icons.Rounded.VisibilityOff,
+                                title = "New Private Tab",
+                                subtitle = "Open private tab with isolated cookies & storage",
+                                onClick = {
+                                    triggerTapHaptic()
+                                    onDismiss()
+                                    onNewPrivateTab()
+                                }
+                            )
+                        }
+                        if (toolHistory) {
+                            if (needDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                            VerticalNavigationRow(
+                                icon = Icons.Rounded.History,
+                                title = "History",
+                                subtitle = "View and manage recent browsing history",
+                                onClick = {
+                                    triggerTapHaptic()
+                                    onDismiss()
+                                    onHistory()
+                                }
+                            )
+                        }
+                        if (toolBookmarks) {
+                            if (needDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                            VerticalNavigationRow(
+                                icon = Icons.Rounded.Bookmark,
+                                title = "Bookmarks",
+                                subtitle = "Access saved favorite pages and reading list",
+                                onClick = {
+                                    triggerTapHaptic()
+                                    onDismiss()
+                                    onBookmarks()
+                                }
+                            )
+                        }
+                        if (toolDownloads) {
+                            if (needDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                            VerticalNavigationRow(
+                                icon = Icons.Rounded.Download,
+                                title = "Downloads",
+                                subtitle = "View active downloads and saved files",
+                                onClick = {
+                                    triggerTapHaptic()
+                                    onDismiss()
+                                    onDownloads()
+                                }
+                            )
+                        }
+                        if (toolShare) {
+                            if (needDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                            VerticalNavigationRow(
+                                icon = Icons.Rounded.Share,
+                                title = "Share",
+                                subtitle = "Share webpage URL, copy link, or nearby share",
+                                onInfoClick = {
+                                    triggerTapHaptic()
+                                    infoDialogTitle = "Share"
+                                    infoDialogMessage = "Share the active webpage with Quick Share to any nearby phone, tablet, or Windows PC, copy to clipboard, or share through installed apps."
+                                },
+                                onClick = {
+                                    triggerTapHaptic()
+                                    onDismiss()
+                                    onShare()
+                                }
+                            )
+                        }
+                        if (toolFindOnPage) {
+                            if (needDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                            VerticalNavigationRow(
+                                icon = Icons.Rounded.FindInPage,
+                                title = "Find on Page",
+                                subtitle = "Search and highlight text on current webpage",
+                                onClick = {
+                                    triggerTapHaptic()
+                                    onDismiss()
+                                    onFindOnPage()
+                                }
+                            )
+                        }
+                        if (toolDesktopSite) {
+                            if (needDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                            VerticalNavigationRow(
+                                icon = Icons.Rounded.DesktopWindows,
+                                title = if (settings.isDesktopSite) "Desktop Site (Active)" else "Desktop Site",
+                                subtitle = "Request full desktop PC layout instead of mobile view",
+                                onInfoClick = {
+                                    triggerTapHaptic()
+                                    infoDialogTitle = "Desktop Site"
+                                    infoDialogMessage = "Toggles the browser user-agent to request the full desktop version of websites rather than the mobile-optimized layout."
+                                },
+                                onClick = {
+                                    triggerTapHaptic()
+                                    onToggleDesktopSite()
+                                }
+                            )
+                        }
+                        if (toolZoomPage) {
+                            if (needDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                            VerticalNavigationRow(
+                                icon = Icons.Rounded.ZoomIn,
+                                title = "Zoom Page",
+                                subtitle = "Adjust text scale and magnification (50%–300%)",
+                                onInfoClick = {
+                                    triggerTapHaptic()
+                                    infoDialogTitle = "Page Zoom"
+                                    infoDialogMessage = "Magnifies or reduces the text and content scale of web pages (from 50% up to 300%)."
+                                },
+                                onClick = {
+                                    triggerTapHaptic()
+                                    onDismiss()
+                                    onZoom()
+                                }
+                            )
+                        }
+                        if (toolTranslate) {
+                            if (needDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                            VerticalNavigationRow(
+                                icon = Icons.Rounded.Translate,
+                                title = "Translate",
+                                subtitle = "Translate page content using on-device or cloud translation",
+                                onInfoClick = {
+                                    triggerTapHaptic()
+                                    infoDialogTitle = "Translate"
+                                    infoDialogMessage = "Translates webpage text into your chosen language using translation tools."
+                                },
+                                onClick = {
+                                    triggerTapHaptic()
+                                    onDismiss()
+                                    onTranslate()
+                                }
+                            )
+                        }
+                        if (toolReadingMode) {
+                            if (needDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                            VerticalNavigationRow(
+                                icon = Icons.Rounded.AutoStories,
+                                title = "Reading Mode",
+                                subtitle = "Distraction-free article view without clutter or sidebars",
+                                onInfoClick = {
+                                    triggerTapHaptic()
+                                    infoDialogTitle = "Reading Mode"
+                                    infoDialogMessage = "Simplifies web articles into a clean, legible layout without sidebars, popups, or cluttered formatting."
+                                },
+                                onClick = {
+                                    triggerTapHaptic()
+                                    onDismiss()
+                                    onReadingMode()
+                                }
+                            )
+                        }
+                        if (toolCustomizeToolbar) {
+                            if (needDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                            VerticalNavigationRow(
+                                icon = Icons.Rounded.Tune,
+                                title = "Customise Toolbar",
+                                subtitle = "Customize action buttons and layout of bottom toolbar",
+                                onClick = {
+                                    triggerTapHaptic()
+                                    onDismiss()
+                                    onCustomizeMenu()
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
             if (showDownloads) {
                 Spacer(modifier = Modifier.height(20.dp))
 
@@ -741,37 +997,51 @@ fun SettingsSheet(
                 )
             ) {
                 Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    VerticalNavigationRow(
-                        icon = Icons.Rounded.Dashboard,
-                        title = "Quick Tools & Tiles",
-                        subtitle = "Private tab, history, bookmarks, downloads, zoom, translate & reader",
-                        onClick = {
-                            triggerTapHaptic()
-                            isQuickToolsOpen = true
-                        }
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    var hasRenderedPrev = false
+                    fun needDivider(): Boolean {
+                        val r = hasRenderedPrev
+                        hasRenderedPrev = true
+                        return r
+                    }
 
-                    VerticalNavigationRow(
-                        icon = Icons.Rounded.Tab,
-                        title = "Tab Management",
-                        subtitle = "Swipe to close, close all tabs behavior & background freeze",
-                        onClick = {
-                            triggerTapHaptic()
-                            isTabSettingsOpen = true
-                        }
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    if (!isSearching || rowQuickTools) {
+                        if (needDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        VerticalNavigationRow(
+                            icon = Icons.Rounded.Dashboard,
+                            title = "Quick Tools & Tiles",
+                            subtitle = "Private tab, history, bookmarks, downloads, zoom, translate & reader",
+                            onClick = {
+                                triggerTapHaptic()
+                                isQuickToolsOpen = true
+                            }
+                        )
+                    }
 
-                    VerticalNavigationRow(
-                        icon = Icons.Rounded.History,
-                        title = "Browsing History",
-                        subtitle = "View history, clear history, or set never keep history",
-                        onClick = {
-                            triggerTapHaptic()
-                            onHistory()
-                        }
-                    )
+                    if (!isSearching || rowTabMgmt) {
+                        if (needDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        VerticalNavigationRow(
+                            icon = Icons.Rounded.Tab,
+                            title = "Tab Management",
+                            subtitle = "Swipe to close, close all tabs behavior & background freeze",
+                            onClick = {
+                                triggerTapHaptic()
+                                isTabSettingsOpen = true
+                            }
+                        )
+                    }
+
+                    if (!isSearching || rowHistory) {
+                        if (needDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        VerticalNavigationRow(
+                            icon = Icons.Rounded.History,
+                            title = "Browsing History",
+                            subtitle = "View history, clear history, or set never keep history",
+                            onClick = {
+                                triggerTapHaptic()
+                                onHistory()
+                            }
+                        )
+                    }
                 }
             }
             }
@@ -797,30 +1067,42 @@ fun SettingsSheet(
                 )
             ) {
                 Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    VerticalNavigationRow(
-                        icon = Icons.Rounded.Search,
-                        title = "Search Engine (${settings.selectedSearchEngine.name})",
-                        subtitle = "Default search engine for address bar queries",
-                        onClick = {
-                            triggerTapHaptic()
-                            showEngineSelectionDialog = true
-                        }
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    var hasRenderedNavPrev = false
+                    fun needNavDivider(): Boolean {
+                        val r = hasRenderedNavPrev
+                        hasRenderedNavPrev = true
+                        return r
+                    }
 
-                    VerticalNavigationRow(
-                        icon = Icons.Rounded.Home,
-                        title = "Home Destination",
-                        subtitle = when (settings.homeUrlType) {
-                            "PANDA_HOME" -> "Panda Home Screen"
-                            "SEARCH_ENGINE" -> "Default search engine homepage"
-                            else -> settings.customHomeUrl
-                        },
-                        onClick = {
-                            triggerTapHaptic()
-                            showHomeDestinationDialog = true
-                        }
-                    )
+                    if (!isSearching || rowSearchEngine) {
+                        if (needNavDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        VerticalNavigationRow(
+                            icon = Icons.Rounded.Search,
+                            title = "Search Engine (${settings.selectedSearchEngine.name})",
+                            subtitle = "Default search engine for address bar queries",
+                            onClick = {
+                                triggerTapHaptic()
+                                showEngineSelectionDialog = true
+                            }
+                        )
+                    }
+
+                    if (!isSearching || rowHomeDest) {
+                        if (needNavDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        VerticalNavigationRow(
+                            icon = Icons.Rounded.Home,
+                            title = "Home Destination",
+                            subtitle = when (settings.homeUrlType) {
+                                "PANDA_HOME" -> "Panda Home Screen"
+                                "SEARCH_ENGINE" -> "Default search engine homepage"
+                                else -> settings.customHomeUrl
+                            },
+                            onClick = {
+                                triggerTapHaptic()
+                                showHomeDestinationDialog = true
+                            }
+                        )
+                    }
                 }
             }
             }
@@ -846,413 +1128,427 @@ fun SettingsSheet(
                 )
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
+                    var hasPrivacyPrev = false
+                    fun needPrivacyDivider(): Boolean {
+                        val r = hasPrivacyPrev
+                        hasPrivacyPrev = true
+                        return r
+                    }
 
-                    // Tracking Prevention (Shield with crossed swords icon)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_shield_swords),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
+                    if (!isSearching || rowTracking) {
+                        if (needPrivacyDivider()) HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        // Tracking Prevention (Shield with crossed swords icon)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_shield_swords),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text(
+                                text = "Tracking Prevention",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            BouncyIconButton(
+                                onClick = {
+                                    triggerTapHaptic()
+                                    infoDialogTitle = "Tracking Prevention"
+                                    infoDialogMessage = "• Basic: Blocks known cryptominers and fingerprinters. Minimal impact on website layouts.\n\n• Balanced (Default): Intercepts third-party trackers, telemetry beacons, and intrusive tracking ads. Optimal blend of privacy and web compatibility.\n\n• Strict: Blocks virtually all third-party tracking scripts, social widgets, and ad networks across every site."
+                                },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = "Info",
+                                    tint = MaterialTheme.colorScheme.outline,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
                         Text(
-                            text = "Tracking Prevention",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        BouncyIconButton(
-                            onClick = {
-                                triggerTapHaptic()
-                                infoDialogTitle = "Tracking Prevention"
-                                infoDialogMessage = "• Basic: Blocks known cryptominers and fingerprinters. Minimal impact on website layouts.\n\n• Balanced (Default): Intercepts third-party trackers, telemetry beacons, and intrusive tracking ads. Optimal blend of privacy and web compatibility.\n\n• Strict: Blocks virtually all third-party tracking scripts, social widgets, and ad networks across every site."
+                            text = when (settings.trackingPreventionLevel) {
+                                TrackingPreventionLevel.BASIC -> "Basic — Blocks cryptominers & fingerprinters"
+                                TrackingPreventionLevel.BALANCED -> "Balanced (Recommended) — Blocks trackers, ads & telemetry (Default)"
+                                TrackingPreventionLevel.STRICT -> "Strict — Blocks virtually all trackers & social widgets"
                             },
-                            modifier = Modifier.size(24.dp)
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Info,
-                                contentDescription = "Info",
-                                tint = MaterialTheme.colorScheme.outline,
-                                modifier = Modifier.size(16.dp)
+                            ThemeOptionChip(
+                                label = "Basic",
+                                isSelected = settings.trackingPreventionLevel == TrackingPreventionLevel.BASIC,
+                                fontSize = 11.5.sp,
+                                horizontalPadding = 4.dp,
+                                onClick = {
+                                    triggerTapHaptic()
+                                    settings.trackingPreventionLevel = TrackingPreventionLevel.BASIC
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            ThemeOptionChip(
+                                label = "Balanced",
+                                isSelected = settings.trackingPreventionLevel == TrackingPreventionLevel.BALANCED,
+                                fontSize = 11.5.sp,
+                                horizontalPadding = 4.dp,
+                                onClick = {
+                                    triggerTapHaptic()
+                                    settings.trackingPreventionLevel = TrackingPreventionLevel.BALANCED
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            ThemeOptionChip(
+                                label = "Strict",
+                                isSelected = settings.trackingPreventionLevel == TrackingPreventionLevel.STRICT,
+                                fontSize = 11.5.sp,
+                                horizontalPadding = 4.dp,
+                                onClick = {
+                                    triggerTapHaptic()
+                                    settings.trackingPreventionLevel = TrackingPreventionLevel.STRICT
+                                },
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = when (settings.trackingPreventionLevel) {
-                            TrackingPreventionLevel.BASIC -> "Basic — Blocks cryptominers & fingerprinters"
-                            TrackingPreventionLevel.BALANCED -> "Balanced (Recommended) — Blocks trackers, ads & telemetry (Default)"
-                            TrackingPreventionLevel.STRICT -> "Strict — Blocks virtually all trackers & social widgets"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ThemeOptionChip(
-                            label = "Basic",
-                            isSelected = settings.trackingPreventionLevel == TrackingPreventionLevel.BASIC,
-                            fontSize = 11.5.sp,
-                            horizontalPadding = 4.dp,
-                            onClick = {
-                                triggerTapHaptic()
-                                settings.trackingPreventionLevel = TrackingPreventionLevel.BASIC
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        ThemeOptionChip(
-                            label = "Balanced",
-                            isSelected = settings.trackingPreventionLevel == TrackingPreventionLevel.BALANCED,
-                            fontSize = 11.5.sp,
-                            horizontalPadding = 4.dp,
-                            onClick = {
-                                triggerTapHaptic()
-                                settings.trackingPreventionLevel = TrackingPreventionLevel.BALANCED
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        ThemeOptionChip(
-                            label = "Strict",
-                            isSelected = settings.trackingPreventionLevel == TrackingPreventionLevel.STRICT,
-                            fontSize = 11.5.sp,
-                            horizontalPadding = 4.dp,
-                            onClick = {
-                                triggerTapHaptic()
-                                settings.trackingPreventionLevel = TrackingPreventionLevel.STRICT
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-
-                    // Clear Browsing Data
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .bouncyClick(cornerRadius = 12.dp) {
-                                triggerTapHaptic()
-                                showClearDataDialog = true
-                            }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                    if (!isSearching || rowClearData) {
+                        if (needPrivacyDivider()) HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        // Clear Browsing Data
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .bouncyClick(cornerRadius = 12.dp) {
+                                    triggerTapHaptic()
+                                    showClearDataDialog = true
+                                }
+                                .padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Delete,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = "Clear Browsing Data",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp)
                                 )
-                                Text(
-                                    text = "Clear history, cookies, cache, and downloads",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.outlineVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-
-                    // Privacy (DNT & Cookies)
-                    Text(
-                        text = "Privacy",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Send Do Not Track Request Toggle
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .bouncyClick(cornerRadius = 12.dp) {
-                                triggerTapHaptic()
-                                settings.sendDoNotTrack = !settings.sendDoNotTrack
-                            }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.VisibilityOff,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Column {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
+                                Column {
                                     Text(
-                                        text = "Send Do Not Track Request",
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        text = "Clear Browsing Data",
+                                        style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
-                                    BouncyIconButton(
-                                        onClick = {
-                                            triggerTapHaptic()
-                                            infoDialogTitle = "Do Not Track (DNT)"
-                                            infoDialogMessage = "Informs websites, advertisers, and tracking networks that you do not want your web browsing activity, queries, and history tracked across different domains.\n\nPanda transmits the DNT: 1 and Sec-GPC: 1 (Global Privacy Control) headers with all web requests."
-                                        },
-                                        modifier = Modifier.size(24.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Info,
-                                            contentDescription = "Info",
-                                            tint = MaterialTheme.colorScheme.outline,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
+                                    Text(
+                                        text = "Clear history, cookies, cache, and downloads",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                                Text(
-                                    text = if (settings.sendDoNotTrack) "Active (DNT: 1 & Sec-GPC: 1)" else "Disabled",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.outlineVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
-                        Switch(
-                            checked = settings.sendDoNotTrack,
-                            onCheckedChange = {
-                                triggerTapHaptic()
-                                settings.sendDoNotTrack = it
-                            }
-                        )
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Reject Cookie Settings (Cookie icon instead of Shield)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_cookie),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
+                    if (!isSearching || rowDnt) {
+                        if (needPrivacyDivider()) HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        // Privacy (DNT & Cookies)
                         Text(
-                            text = "Reject Cookie Settings",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = "Privacy",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
                         )
-                        BouncyIconButton(
-                            onClick = {
-                                triggerTapHaptic()
-                                infoDialogTitle = "Reject Cookie Settings"
-                                infoDialogMessage = "• Essential Only (Default): Rejects non-essential third-party tracking cookies across websites while preserving essential first-party cookies for logins and site preferences.\n\n• Reject All: Blocks all cookies completely across every website.\n\n• Allow All: Accepts both first-party and third-party cookies."
-                            },
-                            modifier = Modifier.size(24.dp)
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Send Do Not Track Request Toggle
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .bouncyClick(cornerRadius = 12.dp) {
+                                    triggerTapHaptic()
+                                    settings.sendDoNotTrack = !settings.sendDoNotTrack
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Info,
-                                contentDescription = "Info",
-                                tint = MaterialTheme.colorScheme.outline,
-                                modifier = Modifier.size(16.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.VisibilityOff,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Column {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "Send Do Not Track Request",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        BouncyIconButton(
+                                            onClick = {
+                                                triggerTapHaptic()
+                                                infoDialogTitle = "Do Not Track (DNT)"
+                                                infoDialogMessage = "Informs websites, advertisers, and tracking networks that you do not want your web browsing activity, queries, and history tracked across different domains.\n\nPanda transmits the DNT: 1 and Sec-GPC: 1 (Global Privacy Control) headers with all web requests."
+                                            },
+                                            modifier = Modifier.size(24.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Info,
+                                                contentDescription = "Info",
+                                                tint = MaterialTheme.colorScheme.outline,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = if (settings.sendDoNotTrack) "Active (DNT: 1 & Sec-GPC: 1)" else "Disabled",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = settings.sendDoNotTrack,
+                                onCheckedChange = {
+                                    triggerTapHaptic()
+                                    settings.sendDoNotTrack = it
+                                }
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Text(
-                        text = when (settings.cookiePolicy) {
-                            CookiePolicy.ESSENTIAL_ONLY -> "Only essential cookies accepted; 3rd-party trackers blocked (Default)"
-                            CookiePolicy.BLOCK_ALL -> "All cookies rejected and blocked"
-                            CookiePolicy.ALLOW_ALL -> "All cookies accepted (including 3rd-party)"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        ThemeOptionChip(
-                            label = "Essential Only",
-                            isSelected = settings.cookiePolicy == CookiePolicy.ESSENTIAL_ONLY,
-                            fontSize = 11.sp,
-                            horizontalPadding = 2.dp,
-                            onClick = {
-                                triggerTapHaptic()
-                                settings.cookiePolicy = CookiePolicy.ESSENTIAL_ONLY
-                                val cm = android.webkit.CookieManager.getInstance()
-                                cm.setAcceptCookie(true)
-                                cm.flush()
-                            },
-                            modifier = Modifier.weight(1.2f)
-                        )
-                        ThemeOptionChip(
-                            label = "Reject All",
-                            isSelected = settings.cookiePolicy == CookiePolicy.BLOCK_ALL,
-                            fontSize = 11.sp,
-                            horizontalPadding = 2.dp,
-                            onClick = {
-                                triggerTapHaptic()
-                                settings.cookiePolicy = CookiePolicy.BLOCK_ALL
-                                val cm = android.webkit.CookieManager.getInstance()
-                                cm.setAcceptCookie(false)
-                                cm.flush()
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        ThemeOptionChip(
-                            label = "Allow All",
-                            isSelected = settings.cookiePolicy == CookiePolicy.ALLOW_ALL,
-                            fontSize = 11.sp,
-                            horizontalPadding = 2.dp,
-                            onClick = {
-                                triggerTapHaptic()
-                                settings.cookiePolicy = CookiePolicy.ALLOW_ALL
-                                val cm = android.webkit.CookieManager.getInstance()
-                                cm.setAcceptCookie(true)
-                                cm.flush()
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-
-                    // Site Settings Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .bouncyClick(cornerRadius = 12.dp) {
-                                triggerTapHaptic()
-                                isSiteSettingsOpen = true
-                            }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                    if (!isSearching || rowCookies) {
+                        if (needPrivacyDivider()) HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        // Reject Cookie Settings (Cookie icon instead of Shield)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Language,
+                                painter = painterResource(R.drawable.ic_cookie),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(24.dp)
                             )
-                            Column {
-                                Text(
-                                    text = "Site Settings",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Permissions, JavaScript, popups & auto-revocation",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                            Text(
+                                text = "Reject Cookie Settings",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            BouncyIconButton(
+                                onClick = {
+                                    triggerTapHaptic()
+                                    infoDialogTitle = "Reject Cookie Settings"
+                                    infoDialogMessage = "• Essential Only (Default): Rejects non-essential third-party tracking cookies across websites while preserving essential first-party cookies for logins and site preferences.\n\n• Reject All: Blocks all cookies completely across every website.\n\n• Allow All: Accepts both first-party and third-party cookies."
+                                },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = "Info",
+                                    tint = MaterialTheme.colorScheme.outline,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.outlineVariant,
-                            modifier = Modifier.size(20.dp)
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        Text(
+                            text = when (settings.cookiePolicy) {
+                                CookiePolicy.ESSENTIAL_ONLY -> "Only essential cookies accepted; 3rd-party trackers blocked (Default)"
+                                CookiePolicy.BLOCK_ALL -> "All cookies rejected and blocked"
+                                CookiePolicy.ALLOW_ALL -> "All cookies accepted (including 3rd-party)"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ThemeOptionChip(
+                                label = "Essential Only",
+                                isSelected = settings.cookiePolicy == CookiePolicy.ESSENTIAL_ONLY,
+                                fontSize = 11.sp,
+                                horizontalPadding = 2.dp,
+                                onClick = {
+                                    triggerTapHaptic()
+                                    settings.cookiePolicy = CookiePolicy.ESSENTIAL_ONLY
+                                    val cm = android.webkit.CookieManager.getInstance()
+                                    cm.setAcceptCookie(true)
+                                    cm.flush()
+                                },
+                                modifier = Modifier.weight(1.2f)
+                            )
+                            ThemeOptionChip(
+                                label = "Reject All",
+                                isSelected = settings.cookiePolicy == CookiePolicy.BLOCK_ALL,
+                                fontSize = 11.sp,
+                                horizontalPadding = 2.dp,
+                                onClick = {
+                                    triggerTapHaptic()
+                                    settings.cookiePolicy = CookiePolicy.BLOCK_ALL
+                                    val cm = android.webkit.CookieManager.getInstance()
+                                    cm.setAcceptCookie(false)
+                                    cm.flush()
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            ThemeOptionChip(
+                                label = "Allow All",
+                                isSelected = settings.cookiePolicy == CookiePolicy.ALLOW_ALL,
+                                fontSize = 11.sp,
+                                horizontalPadding = 2.dp,
+                                onClick = {
+                                    triggerTapHaptic()
+                                    settings.cookiePolicy = CookiePolicy.ALLOW_ALL
+                                    val cm = android.webkit.CookieManager.getInstance()
+                                    cm.setAcceptCookie(true)
+                                    cm.flush()
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-
-                    // Media & Streaming Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .bouncyClick(cornerRadius = 12.dp) {
-                                triggerTapHaptic()
-                                isMediaSettingsOpen = true
-                            }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                    if (!isSearching || rowSiteSettings) {
+                        if (needPrivacyDivider()) HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        // Site Settings Row
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .bouncyClick(cornerRadius = 12.dp) {
+                                    triggerTapHaptic()
+                                    isSiteSettingsOpen = true
+                                }
+                                .padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = "Media & Streaming",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Language,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp)
                                 )
-                                Text(
-                                    text = "SponsorBlock, YouTube dislike, DRM, background play & resolution",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Column {
+                                    Text(
+                                        text = "Site Settings",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Permissions, JavaScript, popups & auto-revocation",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.outlineVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.outlineVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
+                    }
+
+                    if (!isSearching || rowMediaStream) {
+                        if (needPrivacyDivider()) HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        // Media & Streaming Row
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .bouncyClick(cornerRadius = 12.dp) {
+                                    triggerTapHaptic()
+                                    isMediaSettingsOpen = true
+                                }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = "Media & Streaming",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "SponsorBlock, YouTube dislike, DRM, background play & resolution",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.outlineVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1279,15 +1575,38 @@ fun SettingsSheet(
                 )
             ) {
                 Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    VerticalNavigationRow(
-                        icon = Icons.Rounded.Palette,
-                        title = "Display, Theme & Haptics",
-                        subtitle = "Theme mode, AMOLED black, colors, animations & vibration",
-                        onClick = {
-                            triggerTapHaptic()
-                            isDisplayThemeOpen = true
-                        }
-                    )
+                    var hasDisplayPrev = false
+                    fun needDisplayDivider(): Boolean {
+                        val r = hasDisplayPrev
+                        hasDisplayPrev = true
+                        return r
+                    }
+
+                    if (!isSearching || rowTheme) {
+                        if (needDisplayDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        VerticalNavigationRow(
+                            icon = Icons.Rounded.Palette,
+                            title = "Display, Theme & Haptics",
+                            subtitle = "Theme mode, AMOLED black, colors, animations & vibration",
+                            onClick = {
+                                triggerTapHaptic()
+                                isDisplayThemeOpen = true
+                            }
+                        )
+                    }
+
+                    if (rowToolbarLayout) {
+                        if (needDisplayDivider()) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        VerticalNavigationRow(
+                            icon = Icons.Rounded.ViewStream,
+                            title = "Address Bar & Toolbar Layout (${if (settings.toolbarPosition == ToolbarPosition.TOP) "Classic Top" else "Floating Bottom"})",
+                            subtitle = "Switch between modern floating bottom bar or classic docked top bar",
+                            onClick = {
+                                triggerTapHaptic()
+                                isDisplayThemeOpen = true
+                            }
+                        )
+                    }
                 }
             }
             }
@@ -1313,27 +1632,38 @@ fun SettingsSheet(
                 )
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    VerticalNavigationRow(
-                        icon = Icons.AutoMirrored.Rounded.Logout,
-                        title = "Export Settings & Tweaks",
-                        subtitle = "Backup browser preferences and tweaks to a file",
-                        onClick = {
-                            triggerTapHaptic()
-                            showExportDialog = true
-                        }
-                    )
+                    var hasBackupPrev = false
+                    fun needBackupDivider(): Boolean {
+                        val r = hasBackupPrev
+                        hasBackupPrev = true
+                        return r
+                    }
 
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    if (!isSearching || rowExport) {
+                        if (needBackupDivider()) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        VerticalNavigationRow(
+                            icon = Icons.AutoMirrored.Rounded.Logout,
+                            title = "Export Settings & Tweaks",
+                            subtitle = "Backup browser preferences and tweaks to a file",
+                            onClick = {
+                                triggerTapHaptic()
+                                showExportDialog = true
+                            }
+                        )
+                    }
 
-                    VerticalNavigationRow(
-                        icon = Icons.AutoMirrored.Rounded.Login,
-                        title = "Import Settings & Tweaks",
-                        subtitle = "Restore all tweaks from a previously saved backup",
-                        onClick = {
-                            triggerTapHaptic()
-                            openDocumentLauncher.launch(arrayOf("*/*"))
-                        }
-                    )
+                    if (!isSearching || rowRestore) {
+                        if (needBackupDivider()) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        VerticalNavigationRow(
+                            icon = Icons.AutoMirrored.Rounded.Login,
+                            title = "Import Settings & Tweaks",
+                            subtitle = "Restore all tweaks from a previously saved backup",
+                            onClick = {
+                                triggerTapHaptic()
+                                openDocumentLauncher.launch(arrayOf("*/*"))
+                            }
+                        )
+                    }
                 }
             }
             }
@@ -2862,6 +3192,7 @@ private fun VerticalNavigationRow(
     icon: ImageVector,
     title: String,
     subtitle: String? = null,
+    onInfoClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     Row(
@@ -2885,12 +3216,30 @@ private fun VerticalNavigationRow(
                 modifier = Modifier.size(24.dp)
             )
             Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (onInfoClick != null) {
+                        BouncyIconButton(
+                            onClick = onInfoClick,
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = "Info",
+                                tint = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
                 if (subtitle != null) {
                     Text(
                         text = subtitle,

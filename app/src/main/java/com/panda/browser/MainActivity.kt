@@ -41,12 +41,21 @@ import com.panda.browser.util.CpuBoostManager
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        const val EXTRA_OPEN_DOWNLOADS = "com.panda.browser.EXTRA_OPEN_DOWNLOADS"
+    }
+
     private var activeSettings: BrowserSettings? = null
     private var tabManager: TabManager? = null
+    private var openDownloadsTrigger by mutableStateOf(0L)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        if (intent?.getBooleanExtra(EXTRA_OPEN_DOWNLOADS, false) == true) {
+            openDownloadsTrigger = System.currentTimeMillis()
+        }
 
         // Unlock full V8 JIT & Blink speed: strictly gate DevTools debugging to Debug builds (Optimization #3)
         // If enabled in Release builds, Chromium attaches DevTools agent to V8, penalizing JS & DOM by ~20%.
@@ -209,7 +218,8 @@ class MainActivity : ComponentActivity() {
                         else -> {
                             BrowserScreen(
                                 browserSettings = browserSettings,
-                                tabManager = currentTabManager
+                                tabManager = currentTabManager,
+                                openDownloadsTrigger = openDownloadsTrigger
                             )
                         }
                     }
@@ -236,6 +246,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_DOWNLOADS, false)) {
+            openDownloadsTrigger = System.currentTimeMillis()
+        }
         intent.dataString?.let { url ->
             if (url.isNotBlank()) {
                 tabManager?.createTab(url = url, select = true)

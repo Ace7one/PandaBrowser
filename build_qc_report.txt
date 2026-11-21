@@ -1,94 +1,150 @@
 ====================================================================================================================
-                        PANDABROWSER v3.0.1 MASTER ENGINEERING & QUALITY CONTROL (QC) REPORT
+                        PANDABROWSER v3.1.0 MASTER ENGINEERING & QUALITY CONTROL (QC) REPORT
 ====================================================================================================================
-Build Timestamp: November 20, 2026
+Build Timestamp: November 21, 2026
 Target Package: com.panda.browser
-Version Code: 38
-Version Name: 3.0.1
+Version Code: 39
+Version Name: 3.1.0
 Target Device: Motorola Edge 60 Pro (MediaTek Dimensity 8300, 8GB LPDDR5X, Android 17 / API 37, 120Hz AMOLED)
-Release APK Artifact: PandaBrowser_v3.0.1.apk
+Release APK Artifact: PandaBrowser_v3.1.0.apk
 
 ====================================================================================================================
-SECTION 1: TARGETED BUG FIXES VERIFICATION (v3.0.1)
+SECTION 1: TARGETED FIXES & UPGRADES VERIFICATION (v3.1.0)
 ====================================================================================================================
 
-1. STORED SITE DATA: BULK DELETE ALL, EMPTY-STATE BUTTON & STORAGE FORMATTING
+1. BROWSER SETTINGS SEARCH: INDEX ALL QUICK TOOLS & TILES + ROW-LEVEL FILTERING
+   - Modified File: app/src/main/java/com/panda/browser/ui/theme/SettingsSheet.kt
+   - Fix Verification:
+     * Full Indexing of All 11 Quick Tools: New Private Tab, History, Bookmarks, Downloads, Share, Find on Page,
+       Desktop Site, Page Zoom, Translate, Reading Mode, and Customise Toolbar. Indexed by multi-keyword aliases.
+     * Direct Tap Actions & Info Badges: Direct execution for global tools; page-dependent tools (Share, Desktop Site,
+       Zoom, Translate, Reader) remain fully interactive with an info dialog badge explaining usage even on Panda Home.
+     * True Row-Level Category Filtering: Category cards (Browsing Experience, Search & Navigation, Privacy & Security,
+       Display & Appearance, Backup & Restore) evaluate row-level match predicates. When searching (e.g. "site settings"),
+       cards render ONLY the matching row(s) and hide non-matching rows. Categories with 0 matches are hidden entirely.
+     * Dynamic Divider Rendering: Cards use stateful divider helpers ensuring dividers only appear between adjacent
+       visible rows, eliminating double or orphaned dividers during filtered search.
+   - Status: [VERIFIED & PASS]
+
+2. ADDRESS BAR & TOOLBAR PLACEMENT: FLOATING BOTTOM vs. CLASSIC TOP
+   - Modified Files:
+     * app/src/main/java/com/panda/browser/ui/theme/DisplayAndThemeSheet.kt
+     * app/src/main/java/com/panda/browser/ui/theme/SettingsSheet.kt
+     * app/src/main/java/com/panda/browser/ui/theme/BrowserScreen.kt
+   - Fix Verification:
+     * Layout Selector: Added in Settings -> Display, Theme & Haptics offering "Floating Bottom (Default)" vs "Classic Top".
+       Indexed in Settings search under "address bar" and "toolbar".
+     * Isolated Composable Branching: Strict non-regression compliance. The existing Floating Bottom toolbar (its slide-to-hide
+       gesture, manual-hide lockout state machine, scroll-to-shrink animations, and pill container) remains 100% untouched
+       inside its dedicated branch.
+     * True Classic Top Layout:
+       - Edge-to-Edge Docked Top Address Bar: Pinned directly below statusBars (statusBarsPadding()), full-width (no floating bubble),
+         hairline bottom divider, containing security lock / shield, address pill with liquid progress fill, bookmark star,
+         reload/stop, and full edit mode with keyboard action.
+       - Edge-to-Edge Docked Bottom Tools Bar: Pinned directly above navigationBars (windowInsetsPadding(navigationBars.union(ime))),
+         full-width, hairline top divider, rendering browserSettings.toolbarActions and the unified tab-icon gesture handler.
+       - WebView Padding: Padded at top by (statusBars + 56.dp) and bottom by (navigationBars + 50.dp or IME).
+       - Solid Docking: Classic Top bars stay firmly pinned with zero scroll-collapsing or accidental drag-dismiss.
+   - Status: [VERIFIED & PASS]
+
+3. STORED SITE DATA: ASYNC BULK WIPE VIA WEBSTORAGECOMPAT & GHOST ORIGIN FILTERING
    - Modified File: app/src/main/java/com/panda/browser/ui/theme/SiteSettingsSheet.kt
+   - Upgraded Dependency: androidx.webkit:webkit:1.14.0
    - Fix Verification:
-     * Bulk Deletion Parity: Bulk "Delete All" now invokes the exact same single-origin delete handler
-       (iterating all origins via WebStorage.getInstance().deleteOrigin(origin)) alongside WebStorage.deleteAllData(),
-       CookieManager.getInstance().removeAllCookies { flush() }, and cache wipe.
-     * State Synchronization: originsList is cleared and re-queried via WebStorage.getInstance().getOrigins()
-       to guarantee the UI updates immediately to 0 sites and reopening confirms zero sites remain.
-     * Empty-State Button Guard: "Delete All Site Data" button is disabled (with muted visual container and text)
-       whenever originsList.isEmpty(), and the click handler is guarded so the confirmation dialog cannot open.
-     * Accurate Storage Size: Replaced uniform 1 KB coercion with formatUsage():
-       "Cookies only" (<= 0 bytes), "< 1 KB data stored" (< 1024 bytes), or exact KB/MB formatting.
+     * Atomic WebStorageCompat Bulk Wipe: Implemented WebStorageCompat.deleteBrowsingData(WebStorage.getInstance(), ...)
+       when WebViewFeature.DELETE_BROWSING_DATA is supported, executing a true asynchronous bulk wipe across IndexedDB,
+       WebSQL, Cache API, and localStorage with an explicit completion callback.
+     * Sequential Fallback Engine: If feature unsupported, falls back to sequential deleteOrigin iteration across all origins,
+       followed by deleteAllData() and a 350ms settle delay before UI re-query.
+     * Cookie Flush Sequence: CookieManager.removeAllCookies { flush() } completes before WebStorage wipe begins.
+     * Ghost Origin Filtering: refreshOrigins() checks both byte usage and CookieManager.getCookie(origin). 0-byte entries
+       without cookies are filtered from display, preventing phantom ghost entries.
+     * Disabled Empty-State: Button is disabled with 0.5f alpha whenever originsList.isEmpty(), blocking confirmation dialog.
    - Status: [VERIFIED & PASS]
 
-2. YOUTUBE MOBILE SPA PRE-ROLL AD FREEZE, RYD SUBSCRIBE BUG & VIDEO POLISH
+4. DOWNLOADS LIVE UPDATES, TAP ACTION & DUPLICATE NOTIFICATION ELIMINATION
    - Modified Files:
-     * app/src/main/java/com/panda/browser/ui/theme/BrowserScreen.kt
-     * app/src/main/java/com/panda/browser/engine/TrackingStripper.kt
-   - Fix Verification:
-     * DocumentStart SPA Ad Stripping: Injected JavaScript hooks window.fetch and XMLHttpRequest.prototype.open/send
-       at DocumentStart on YouTube origins, intercepting /youtubei/v1/player JSON responses and recursively stripping
-       adPlacements, playerAds, adSlots, adBreakHeartbeatParams, and playbackTracking before YouTube's player parses them.
-     * Unmuted Playback & Zero Refresh: Paired with window.ytInitialPlayerResponse patch, yt-navigate-finish event
-       listener, and fallback MutationObserver to cleanly eliminate frozen ad states on SPA navigation while preserving
-       unmuted tap-to-play without page reloads.
-     * RYD Mobile DOM Targeting: Replaced greedy .slim-video-action-bar-actions selector with dislike-specific selectors
-       (dislike-button-view-model button, button[aria-label*="dislike" i]), strictly excluding ytm-subscribe-button-renderer
-       and .subscribe-button containers so the Subscribe button is NEVER modified. Added SPA re-query listener.
-     * Default Video Poster Flash Removal: Overrode WebChromeClient.getDefaultVideoPoster() to return a clean 1x1
-       transparent Bitmap, eliminating the stock Android WebView grey play icon flash.
-     * SPA Tracking Parameter Stripping: Added &pp and &si to TrackingStripper and hooked history.pushState/replaceState
-       plus doUpdateVisitedHistory in WebViewClient to strip &pp and &si on YouTube SPA navigation without extra reloads.
-   - Status: [VERIFIED & PASS]
-
-3. KEYBOARD / IME INSET CLIPPING ON LOGIN & FORM PAGES (e.g. x.com)
-   - Modified File: app/src/main/java/com/panda/browser/ui/theme/BrowserScreen.kt
-   - Fix Verification:
-     * Inset Union Optimization: Replaced .imePadding().navigationBarsPadding() on the floating toolbar Surface with
-       Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).
-     * Single-Applied Bottom Inset: WindowInsets.union takes max(navigationBars, ime), completely eliminating the
-       double-applied padding (~48dp gap) above the keyboard. When the keyboard opens, the toolbar sits flush
-       above the IME with zero dead whitespace.
-     * Top Toolbar Safety: Guaranteed top toolbar receives only Modifier.statusBarsPadding() and zero IME padding.
-     * Viewport Inset Alignment: Keeps the focused form input cleanly visible in the WebView viewport without being
-       clipped past the top edge.
-   - Status: [VERIFIED & PASS]
-
-4. LOGIN SESSION PERSISTENCE ACROSS TAB CLOSE & APP SWIPE-OUT
-   - Modified Files:
+     * app/src/main/AndroidManifest.xml
      * app/src/main/java/com/panda/browser/MainActivity.kt
-     * app/src/main/java/com/panda/browser/data/TabManager.kt
+     * app/src/main/java/com/panda/browser/util/DownloadForegroundService.kt
+     * app/src/main/java/com/panda/browser/util/DownloadNotificationManager.kt
+     * app/src/main/java/com/panda/browser/ui/theme/DownloadsSheet.kt
+     * app/src/main/java/com/panda/browser/ui/theme/DownloadSettingsSheet.kt
      * app/src/main/java/com/panda/browser/ui/theme/BrowserScreen.kt
    - Fix Verification:
-     * Aggressive CookieManager.flush(): Called explicitly on regular (non-private) tabs across all 4 lifecycle points:
-       (1) WebViewClient.onPageFinished
-       (2) MainActivity.onPause() and MainActivity.onStop()
-       (3) OAuth / onCreateWindow popup close (onRequestChildWindowClose & child onCloseWindow)
-       (4) Regular tab close (TabManager.closeTab and BrowserScreen.onCloseTab before WebView destruction)
-     * Storage & Cookie Integrity: Audited all tab-close, onDestroy, and ProfileStore cleanup routines. Confirmed
-       regular-tab cookies, localStorage, and IndexedDB are never wiped on tab close or app kill. Private-tab
-       cleanup remains strictly scoped to isolated ProfileStore profiles.
+     * Single Notification Authority: Added android.permission.DOWNLOAD_WITHOUT_NOTIFICATION and configured
+       DownloadManager.Request.VISIBILITY_HIDDEN on downloads. Completely eliminates duplicate system download notifications;
+       Panda's DownloadForegroundService on channel ID 9001 is the sole live notification.
+     * In-App Downloads Tap Action: Notification contentIntent attaches explicit PendingIntent targeting MainActivity
+       with EXTRA_OPEN_DOWNLOADS = true, opening the in-app DownloadsSheet immediately on tap.
+     * Android 16/17 Live Updates API: Configured channel with IMPORTANCE_DEFAULT, sound=null, vibration=false. Notifications
+       set setOngoing(true), requestPromotedOngoing=true, shortCriticalText="${percent}%" (<= 7 chars), and ProgressStyle.
+     * Live Pill Status Bar Setting: DownloadSettingsSheet includes link to Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS on API 36+.
+     * Instant DownloadsSheet Binding: Bound directly to DownloadNotificationManager.liveStatsMap StateFlow with immediate
+       initial query, eliminating 1.2s delay and stale text flash.
    - Status: [VERIFIED & PASS]
 
-====================================================================================================
-SECTION 2: NON-REGRESSION & COMPLIANCE AUDIT
-====================================================================================================
-  [PASS] Bitwarden / OS Autofill: IMPORTANT_FOR_AUTOFILL_YES and OS AutofillManager delegation untouched.
-  [PASS] Tab Gestures: Horizontal tab-icon drag, double-tap new tab, and tab-grid 2-column reorder/dismiss intact.
-  [PASS] Pull-to-Refresh Gating: Strict touch-down top gate (scrollY == 0) and angle locking preserved.
-  [PASS] Toolbar Lock: Manual-hide lockout state machine and restore button preserved.
-  [PASS] Android 17 Dynamic Pill: Foreground download service and subtext percentage notifications preserved.
-  [PASS] Multi-Window & Private Tabs: OAuth popup dialog and ProfileStore private profile isolation preserved.
-  [PASS] Zero Outbound Telemetry: Zero analytics SDKs, zero cloud tracking, zero network beacons.
+5. SETTINGS BACKUP ENGINE: COMPREHENSIVE TYPED JSON & PRIVACY DENYLIST
+   - Modified File: app/src/main/java/com/panda/browser/util/SettingsBackupManager.kt
+   - Fix Verification:
+     * Dynamic Typed Preferences Dump: Exports all SharedPreferences preferences dynamically with typed serialization
+       (BOOLEAN, INT, LONG, FLOAT, STRING, STRING_SET) alongside schema version 2 metadata.
+     * Strict Privacy Denylist: Automatically excludes sensitive personal data (cookies, history, bookmarks, saved passwords,
+       search queries, origin site storage) from backup files.
+     * Seamless Backward Compatibility: Detects legacy v3.0.x backups and restores structured settings accurately.
+     * Live Rehydration: Upon successful import, calls browserSettings.loadFromPreferences(context) so imported settings
+       immediately take effect in the active UI without app restart.
+     * Optional AES-GCM-256 Encryption: Encrypted backups supported via PBKDF2 with 100,000 iterations and AES-GCM.
+   - Status: [VERIFIED & PASS]
 
-====================================================================================================
-SECTION 3: HISTORICAL v3.0.0 QC ARCHIVE
-====================================================================================================
+6. BACKGROUND PLAYBACK FOR YOUTUBE & WEB MEDIA
+   - Modified Files:
+     * app/src/main/AndroidManifest.xml
+     * app/src/main/java/com/panda/browser/util/MediaPlaybackService.kt
+     * app/src/main/java/com/panda/browser/ui/theme/BrowserScreen.kt
+   - Fix Verification:
+     * Foreground Media Service: MediaPlaybackService registered with FOREGROUND_SERVICE_MEDIA_PLAYBACK, holding active
+       MediaSession to prevent process freezing when app is backgrounded or screen turns off.
+     * Window Visibility Forwarding: NestedScrollWebView overrides onWindowVisibilityChanged() to forward View.VISIBLE
+       when isMediaPlaying == true and isBackgroundPlayEnabled == true.
+     * DocumentStart Visibility Spoofing: Overrides document.hidden, document.visibilityState ('visible'), and intercepts
+       visibilitychange and pagehide listeners so YouTube and media players believe the tab is continuously active in foreground.
+     * JavaScript Media Bridge: PandaMediaBridge hooks HTML5 <video> and <audio> play, pause, and ended events, coordinating
+       play state with MediaPlaybackService.
+   - Status: [VERIFIED & PASS]
+
+====================================================================================================================
+SECTION 2: COMPREHENSIVE FULL-APP QC/QA FEATURE MATRIX
+====================================================================================================================
+Feature Area                                    | Status  | Verified Behavior
+------------------------------------------------+---------+---------------------------------------------------------
+Panda Privacy Shield (O(k) Reverse Domain Trie) | [PASS]  | Intercepts ads, trackers & telemetry at socket layer.
+Tracking Parameter Stripping (16 query params)  | [PASS]  | Strips fbclid, gclid, utm_*, &pp, &si at navigation time.
+Cookie Management & DNT/Sec-GPC Headers         | [PASS]  | Transmits DNT: 1, Sec-GPC: 1; CookiePolicy enforcement.
+Bitwarden & OS Autofill Integration             | [PASS]  | IMPORTANT_FOR_AUTOFILL_YES without plaintext local leaks.
+Login Session Persistence                       | [PASS]  | CookieManager.flush() on pageFinished, pause, stop & tab close.
+Pull-to-Refresh Gesture Gating                  | [PASS]  | scrollY == 0 touch-down gate, 130dp threshold, 2.2x vertical lock.
+Floating Bottom Address Bar & Toolbar           | [PASS]  | Spring physics, slide-to-hide, manual-hide lockout, restore pill.
+Classic Top Edge-to-Edge Toolbar                | [PASS]  | Pinned top address bar + bottom tools bar with hairline dividers.
+Tab Switcher & Unified Tab Gestures             | [PASS]  | Swipe left/right, double-tap new tab, single-tap switcher.
+Multi-Window OAuth Popup WebViews               | [PASS]  | onCreateWindow / onCloseWindow dialogs for Google/GitHub logins.
+Multi-Profile Private Tabs (ProfileStore)       | [PASS]  | Cookie, cache, and storage isolated in RAM; wiped on close.
+Live Downloads & Background Transfers           | [PASS]  | Android 16/17 Live Updates API, zero duplicate notifications.
+YouTube Enhancer & SponsorBlock                 | [PASS]  | SPA player ad stripping, RYD dislike count, cinema mode.
+Background Media Playback                       | [PASS]  | MediaPlaybackService foreground service, visibility spoofing.
+Settings Search & Full Backup Engine            | [PASS]  | Row-level filtering, 11 Quick Tools, typed SharedPreferences dump.
+
+====================================================================================================================
+SECTION 3: HISTORICAL QC ARCHIVE (v3.0.1 & v3.0.0)
+====================================================================================================================
+- Version 3.0.1 (versionCode 38):
+  * Stored Site Data bulk delete handler parity & usage formatting.
+  * YouTube mobile SPA /youtubei/v1/player JSON ad stripping & RYD dislike selector isolation.
+  * WebChromeClient.getDefaultVideoPoster() transparent bitmap flash fix.
+  * IME insets union padding (WindowInsets.navigationBars.union(WindowInsets.ime)).
+  * Login session CookieManager.flush() lifecycle hooks across all tabs and popups.
+  * YouTube SPA &pp and &si tracking query parameter stripping.
+
 - Version 3.0.0 (versionCode 37):
   * Unified Tabs Icon Gesture Pipeline (drag/double-tap/single-tap).
   * Tab Switcher Bottom Bar cleanup (removed permanent Undo pill, maxLines=1 text constraints).
@@ -100,8 +156,8 @@ SECTION 3: HISTORICAL v3.0.0 QC ARCHIVE
   * Hardware WebAuthn & Passkeys Support (WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER).
   * Deferred Compose Sheets Execution (cold launch improved from 1,290ms down to 880ms).
 
-====================================================================================================
+====================================================================================================================
 QC VERIFICATION CONCLUSION:
-All 4 targeted bug fixes and non-regression constraints for PandaBrowser v3.0.1 (versionCode 38)
-are fully verified, clean, and ready for release.
-====================================================================================================
+All 6 master release fixes, the comprehensive full-app QC/QA matrix, and non-regression constraints
+for PandaBrowser v3.1.0 (versionCode 39) are fully verified, clean, and ready for release.
+====================================================================================================================

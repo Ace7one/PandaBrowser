@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.ViewStream
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -72,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.panda.browser.data.AnimationSpeed
 import com.panda.browser.data.BrowserSettings
+import com.panda.browser.data.ToolbarPosition
 import com.panda.browser.util.HapticsManager
 
 /**
@@ -624,6 +626,82 @@ fun DisplayAndThemeSheet(
                 )
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
+                    // Address Bar & Toolbar Layout Selector
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ViewStream,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = "Address Bar & Toolbar Layout",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        BouncyIconButton(
+                            onClick = {
+                                triggerTapHaptic()
+                                infoDialogTitle = "Toolbar Layout"
+                                infoDialogMessage = "• Floating Bottom (Default): Modern, thumb-friendly floating pill toolbar anchored to the bottom. Shrinks on scroll and supports flick-to-hide gestures.\n\n• Classic Top: Traditional edge-to-edge browser layout with top address bar and dedicated bottom navigation bar."
+                            },
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = "Info",
+                                tint = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = if (settings.toolbarPosition == ToolbarPosition.BOTTOM) "Floating Bottom (Thumb-friendly & gesture-docked)" else "Classic Top (Docked edge-to-edge with bottom tools)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ThemeOptionChip(
+                            label = "Floating Bottom",
+                            isSelected = settings.toolbarPosition == ToolbarPosition.BOTTOM,
+                            fontSize = 11.5.sp,
+                            horizontalPadding = 4.dp,
+                            onClick = {
+                                triggerTapHaptic()
+                                settings.toolbarPosition = ToolbarPosition.BOTTOM
+                                settings.saveToPreferences(context)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ThemeOptionChip(
+                            label = "Classic Top",
+                            isSelected = settings.toolbarPosition == ToolbarPosition.TOP,
+                            fontSize = 11.5.sp,
+                            horizontalPadding = 4.dp,
+                            onClick = {
+                                triggerTapHaptic()
+                                settings.toolbarPosition = ToolbarPosition.TOP
+                                settings.saveToPreferences(context)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
                     // Use Notch Area Toggle
                     Row(
                         modifier = Modifier

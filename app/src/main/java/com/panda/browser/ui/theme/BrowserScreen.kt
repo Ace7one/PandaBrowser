@@ -193,7 +193,8 @@ data class PendingDownloadInfo(
 @Composable
 fun BrowserScreen(
     browserSettings: BrowserSettings = remember { BrowserSettings() },
-    tabManager: TabManager = remember { TabManager(browserSettings.getEffectiveHomeUrl()) }
+    tabManager: TabManager = remember { TabManager(browserSettings.getEffectiveHomeUrl()) },
+    openDownloadsTrigger: Long = 0L
 ) {
     val context = LocalContext.current
     val dbHelper = remember { BrowserDatabaseHelper.getInstance(context) }
@@ -204,6 +205,12 @@ fun BrowserScreen(
     var isHistoryOpen by remember { mutableStateOf(false) }
     var isBookmarksOpen by remember { mutableStateOf(false) }
     var isDownloadsOpen by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(openDownloadsTrigger) {
+        if (openDownloadsTrigger > 0L) {
+            isDownloadsOpen = true
+        }
+    }
     var isCustomiseToolbarOpen by remember { mutableStateOf(false) }
     var isTabSettingsOpen by remember { mutableStateOf(false) }
     var isQuickToolsOpen by remember { mutableStateOf(false) }
@@ -430,7 +437,7 @@ fun BrowserScreen(
                 addRequestHeader("Referer", url)
                 setDescription(if (isParallelDownload) "Parallel downloading $fileName" else "Downloading $fileName")
                 setTitle(fileName)
-                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
                 setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
             }
             val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
@@ -722,8 +729,16 @@ fun BrowserScreen(
                 .padding(innerPadding)
         ) {
             // 1. Fullscreen Hardware-Accelerated Multi-Tab Rendering Surface
-            val isToolbarAtTop = browserSettings.toolbarPosition == ToolbarPosition.TOP
-            val webViewModifier = if (browserSettings.useNotchArea) {
+            val isClassicTop = browserSettings.toolbarPosition == ToolbarPosition.TOP
+            val isToolbarAtTop = isClassicTop
+            val webViewModifier = if (isClassicTop) {
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .then(if (activeTab?.url != "panda://home") Modifier.padding(top = 56.dp) else Modifier)
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    .padding(bottom = 50.dp)
+            } else if (browserSettings.useNotchArea) {
                 Modifier
                     .fillMaxSize()
                     .then(if (isToolbarAtTop && !isToolbarDismissed && activeTab?.url != "panda://home") Modifier.padding(top = 64.dp) else Modifier)
@@ -860,6 +875,580 @@ fun BrowserScreen(
             }
         }
 
+        if (isClassicTop) {
+            // ==========================================
+            // TRUE NON-FLOATING CLASSIC TOP COMPOSABLE BRANCH
+            // ==========================================
+
+            // 1. Edge-to-Edge Docked Top Address Bar (Firmly pinned directly below status bars)
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .fillMaxWidth()
+                    .height(56.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 2.dp
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (!isEditingAddress) {
+                            // Padlock / Security info or Home Settings
+                            BouncyIconButton(
+                                onClick = {
+                                    triggerTapHaptic()
+                                    if (activeTab?.url == "panda://home") {
+                                        isTabSettingsOpen = true
+                                    } else {
+                                        showSecurityInfoDialog = true
+                                    }
+                                },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (activeTab?.url == "panda://home") Icons.Rounded.Home else Icons.Rounded.Lock,
+                                    contentDescription = if (activeTab?.url == "panda://home") "Panda Home Settings" else "Connection Security Info",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            // Address Pill with progress fill
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .addressBarFillProgress(
+                                        progressFraction = animatedProgress.value,
+                                        isLoading = isLoadingPage,
+                                        fillColor = MaterialTheme.colorScheme.primary,
+                                        accentColor = MaterialTheme.colorScheme.tertiary,
+                                        cornerRadius = 18.dp
+                                    )
+                                    .bouncyClick(cornerRadius = 18.dp) {
+                                        triggerTapHaptic()
+                                        isEditingAddress = true
+                                        val fullUrl = if (activeTab?.url == "panda://home") "" else (activeTab?.url ?: "")
+                                        textFieldValue = TextFieldValue(
+                                            text = fullUrl,
+                                            selection = TextRange(0, fullUrl.length)
+                                        )
+                                        coroutineScope.launch {
+                                            delay(60)
+                                            focusRequester.requestFocus()
+                                            textFieldValue = textFieldValue.copy(
+                                                selection = TextRange(0, textFieldValue.text.length)
+                                            )
+                                        }
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = shortenedDisplayHost.ifBlank { "Search or type URL" },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (shortenedDisplayHost.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+
+                                    if (activeTab?.url != "panda://home") {
+                                        BouncyIconButton(
+                                            onClick = {
+                                                triggerTapHaptic()
+                                                val url = activeTab?.url ?: return@BouncyIconButton
+                                                if (url.isNotBlank() && url != "about:blank") {
+                                                    if (isCurrentTabBookmarked) {
+                                                        dbHelper.deleteBookmarkByUrl(url)
+                                                        isCurrentTabBookmarked = false
+                                                        coroutineScope.launch {
+                                                            snackbarHostState.showSnackbar("Bookmark removed", duration = SnackbarDuration.Short)
+                                                        }
+                                                    } else {
+                                                        dbHelper.addBookmark(activeTab.title.ifBlank { url }, url)
+                                                        isCurrentTabBookmarked = true
+                                                        coroutineScope.launch {
+                                                            snackbarHostState.showSnackbar("Bookmark saved to Mobile Bookmarks", duration = SnackbarDuration.Short)
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isCurrentTabBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                                contentDescription = if (isCurrentTabBookmarked) "Remove bookmark" else "Bookmark this tab",
+                                                tint = if (isCurrentTabBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Reload / Stop button
+                            BouncyIconButton(
+                                onClick = {
+                                    triggerTapHaptic()
+                                    if (isLoadingPage) {
+                                        tabManager.getActiveWebView()?.stopLoading()
+                                        activeTab?.let { tab ->
+                                            tabManager.updateTab(tab.id) { it.copy(loadProgress = 100) }
+                                        }
+                                    } else {
+                                        activeTab?.let { tab ->
+                                            tabManager.updateTab(tab.id) { it.copy(loadProgress = 15) }
+                                        }
+                                        tabManager.getActiveWebView()?.reload()
+                                    }
+                                },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isLoadingPage) Icons.Rounded.Close else Icons.Rounded.Refresh,
+                                    contentDescription = if (isLoadingPage) "Stop loading" else "Reload",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        } else {
+                            // Full Edit Mode
+                            OutlinedTextField(
+                                value = textFieldValue,
+                                onValueChange = { textFieldValue = it },
+                                singleLine = true,
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .focusRequester(focusRequester)
+                                    .onFocusChanged { focusState ->
+                                        if (focusState.isFocused) {
+                                            coroutineScope.launch {
+                                                delay(50)
+                                                textFieldValue = textFieldValue.copy(
+                                                    selection = TextRange(0, textFieldValue.text.length)
+                                                )
+                                            }
+                                        }
+                                    },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                placeholder = {
+                                    Text(
+                                        text = "Search or type URL",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Uri,
+                                    imeAction = ImeAction.Go
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onGo = {
+                                        triggerTapHaptic()
+                                        loadInput(textFieldValue.text)
+                                    }
+                                )
+                            )
+
+                            // Clear / Close button
+                            BouncyIconButton(
+                                onClick = {
+                                    triggerTapHaptic()
+                                    if (textFieldValue.text.isNotBlank()) {
+                                        textFieldValue = TextFieldValue("")
+                                    } else {
+                                        isEditingAddress = false
+                                        focusManager.clearFocus()
+                                    }
+                                },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Cancel edit",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        // Settings Icon
+                        FilledTonalIconButton(
+                            onClick = {
+                                triggerTapHaptic()
+                                isSettingsOpen = true
+                            },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .glowBorder(
+                                    primaryColor = MaterialTheme.colorScheme.primary,
+                                    secondaryColor = MaterialTheme.colorScheme.tertiary,
+                                    cornerRadius = 18.dp
+                                )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "Browser Settings",
+                                modifier = Modifier.rotate(cogRotation).size(18.dp)
+                            )
+                        }
+                    }
+
+                    // Hairline divider docked below top bar
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        thickness = 0.5.dp
+                    )
+                }
+            }
+
+            // 2. Edge-to-Edge Docked Bottom Tools Bar (Firmly pinned directly above navigation bars)
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    .fillMaxWidth()
+                    .height(50.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 2.dp
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Hairline divider docked above bottom bar
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        thickness = 0.5.dp
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        browserSettings.toolbarActions.forEach { action ->
+                            when (action) {
+                                ToolbarAction.HOME -> {
+                                    BouncyIconButton(
+                                        onClick = {
+                                            triggerTapHaptic()
+                                            loadInput(browserSettings.getEffectiveHomeUrl())
+                                        }
+                                    ) {
+                                        Icon(Icons.Rounded.Home, contentDescription = "Home")
+                                    }
+                                }
+                                ToolbarAction.BACK -> {
+                                    BouncyIconButton(
+                                        onClick = {
+                                            triggerNavHaptic()
+                                            tabManager.getActiveWebView()?.let { webView ->
+                                                if (webView.canGoBack()) {
+                                                    webView.goBack()
+                                                    activeTab?.let { tab ->
+                                                        tabManager.updateTab(tab.id) {
+                                                            it.copy(
+                                                                canGoBack = webView.canGoBack(),
+                                                                canGoForward = webView.canGoForward()
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        enabled = activeTab?.canGoBack == true
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                                    }
+                                }
+                                ToolbarAction.FORWARD -> {
+                                    BouncyIconButton(
+                                        onClick = {
+                                            triggerNavHaptic()
+                                            tabManager.getActiveWebView()?.let { webView ->
+                                                if (webView.canGoForward()) {
+                                                    webView.goForward()
+                                                    activeTab?.let { tab ->
+                                                        tabManager.updateTab(tab.id) {
+                                                            it.copy(
+                                                                canGoBack = webView.canGoBack(),
+                                                                canGoForward = webView.canGoForward()
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        enabled = activeTab?.canGoForward == true
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Forward")
+                                    }
+                                }
+                                ToolbarAction.RELOAD -> {
+                                    BouncyIconButton(
+                                        onClick = {
+                                            triggerTapHaptic()
+                                            if (isLoadingPage) {
+                                                tabManager.getActiveWebView()?.stopLoading()
+                                                activeTab?.let { tab ->
+                                                    tabManager.updateTab(tab.id) { it.copy(loadProgress = 100) }
+                                                }
+                                            } else {
+                                                activeTab?.let { tab ->
+                                                    tabManager.updateTab(tab.id) { it.copy(loadProgress = 15) }
+                                                }
+                                                tabManager.getActiveWebView()?.reload()
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isLoadingPage) Icons.Rounded.Close else Icons.Rounded.Refresh,
+                                            contentDescription = if (isLoadingPage) "Stop loading" else "Reload"
+                                        )
+                                    }
+                                }
+                                ToolbarAction.BOOKMARKS -> {
+                                    BouncyIconButton(onClick = {
+                                        triggerTapHaptic()
+                                        isBookmarksOpen = true
+                                    }) {
+                                        Icon(Icons.Rounded.Bookmark, contentDescription = "Bookmarks")
+                                    }
+                                }
+                                ToolbarAction.HISTORY -> {
+                                    BouncyIconButton(onClick = {
+                                        triggerTapHaptic()
+                                        isHistoryOpen = true
+                                    }) {
+                                        Icon(Icons.Rounded.History, contentDescription = "History")
+                                    }
+                                }
+                                ToolbarAction.DOWNLOADS -> {
+                                    BouncyIconButton(onClick = {
+                                        triggerTapHaptic()
+                                        isDownloadsOpen = true
+                                    }) {
+                                        Icon(Icons.Rounded.Download, contentDescription = "Downloads")
+                                    }
+                                }
+                                ToolbarAction.DESKTOP_SITE -> {
+                                    BouncyIconButton(onClick = {
+                                        triggerTapHaptic()
+                                        toggleDesktopSite()
+                                    }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DesktopWindows,
+                                            contentDescription = "Desktop Site",
+                                            tint = if (browserSettings.isDesktopSite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                ToolbarAction.ZOOM -> {
+                                    BouncyIconButton(onClick = {
+                                        triggerTapHaptic()
+                                        openZoomControls()
+                                    }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ZoomIn,
+                                            contentDescription = "Zoom"
+                                        )
+                                    }
+                                }
+                                ToolbarAction.TRANSLATE -> {
+                                    BouncyIconButton(onClick = {
+                                        triggerTapHaptic()
+                                        triggerTranslate()
+                                    }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Translate,
+                                            contentDescription = "Translate"
+                                        )
+                                    }
+                                }
+                                ToolbarAction.READING_MODE -> {
+                                    BouncyIconButton(onClick = {
+                                        triggerTapHaptic()
+                                        triggerReadingMode()
+                                    }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AutoStories,
+                                            contentDescription = "Reading Mode"
+                                        )
+                                    }
+                                }
+                                ToolbarAction.SHARE -> {
+                                    BouncyIconButton(onClick = {
+                                        triggerTapHaptic()
+                                        shareCurrentPage()
+                                    }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Share,
+                                            contentDescription = "Share"
+                                        )
+                                    }
+                                }
+                                ToolbarAction.TABS -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .pointerInput(tabManager.tabs.size, activeTab?.id, browserSettings.tabDoubleTapToNewTab) {
+                                                awaitEachGesture {
+                                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                                    val startTime = System.currentTimeMillis()
+                                                    val startPos = down.position
+                                                    var isDragLocked = false
+                                                    var hasSwitchedTab = false
+                                                    val touchSlop = viewConfiguration.touchSlop
+
+                                                    while (true) {
+                                                        val event = awaitPointerEvent()
+                                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                        val dx = change.position.x - startPos.x
+                                                        val dy = change.position.y - startPos.y
+                                                        val absDx = kotlin.math.abs(dx)
+                                                        val absDy = kotlin.math.abs(dy)
+
+                                                        if (!change.pressed) {
+                                                            val elapsed = System.currentTimeMillis() - startTime
+                                                            if (isDragLocked) {
+                                                                // Drag completed
+                                                            } else if (absDx < touchSlop && absDy < touchSlop && elapsed < 350L) {
+                                                                val now = System.currentTimeMillis()
+                                                                val isDoubleTap = browserSettings.tabDoubleTapToNewTab &&
+                                                                    (now - lastTabIconTapTime) < 300L &&
+                                                                    (change.position - lastTabIconTapPos).getDistance() < touchSlop * 2.5f
+
+                                                                if (isDoubleTap) {
+                                                                    lastTabIconTapTime = 0L
+                                                                    pendingSingleTapJob?.cancel()
+                                                                    pendingSingleTapJob = null
+                                                                    triggerSuccessHaptic()
+                                                                    val newTab = tabManager.createTab(
+                                                                        url = browserSettings.getEffectiveHomeUrl(),
+                                                                        title = "New Tab",
+                                                                        select = true
+                                                                    )
+                                                                    tabManager.selectTab(newTab.id)
+                                                                } else {
+                                                                    lastTabIconTapTime = now
+                                                                    lastTabIconTapPos = change.position
+                                                                    if (browserSettings.tabDoubleTapToNewTab) {
+                                                                        pendingSingleTapJob?.cancel()
+                                                                        pendingSingleTapJob = coroutineScope.launch {
+                                                                            delay(260L)
+                                                                            triggerTapHaptic()
+                                                                            isTabSwitcherOpen = true
+                                                                        }
+                                                                    } else {
+                                                                        triggerTapHaptic()
+                                                                        isTabSwitcherOpen = true
+                                                                    }
+                                                                }
+                                                            }
+                                                            break
+                                                        }
+
+                                                        if (!isDragLocked && absDx > touchSlop && absDx > 1.5f * absDy) {
+                                                            isDragLocked = true
+                                                            pendingSingleTapJob?.cancel()
+                                                            pendingSingleTapJob = null
+                                                            lastTabIconTapTime = 0L
+                                                        }
+
+                                                        if (isDragLocked) {
+                                                            change.consume()
+                                                            if (!hasSwitchedTab && absDx >= 36f) {
+                                                                hasSwitchedTab = true
+                                                                triggerTickHaptic()
+                                                                val currentTabs = tabManager.tabs
+                                                                val currentIndex = currentTabs.indexOfFirst { it.id == activeTab?.id }
+                                                                if (currentIndex != -1 && currentTabs.isNotEmpty()) {
+                                                                    if (dx > 0) {
+                                                                        val prevIdx = if (currentIndex > 0) currentIndex - 1 else currentTabs.size - 1
+                                                                        tabManager.selectTab(currentTabs[prevIdx].id)
+                                                                    } else {
+                                                                        val nextIdx = (currentIndex + 1) % currentTabs.size
+                                                                        tabManager.selectTab(currentTabs[nextIdx].id)
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.onSurfaceVariant),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = "${tabManager.tabs.size}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                ToolbarAction.QUICK_TOOLS -> {
+                                    BouncyIconButton(
+                                        onClick = {
+                                            triggerTapHaptic()
+                                            isQuickToolsOpen = true
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MoreVert,
+                                            contentDescription = "Quick Tools"
+                                        )
+                                    }
+                                }
+                                ToolbarAction.NEW_TAB -> {
+                                    BouncyIconButton(
+                                        onClick = {
+                                            triggerTapHaptic()
+                                            tabManager.createTab(
+                                                url = browserSettings.getEffectiveHomeUrl(),
+                                                title = "New Tab"
+                                            )
+                                        }
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = "New Tab")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
             // 2. Floating Pill Toolbar (Shrinks on scroll with liquid smooth spring physics & slides off on dismiss)
             val pillPaddingHorizontal by animateDpAsState(
                 targetValue = if (isToolbarCollapsed && !isEditingAddress) 48.dp else 14.dp,
@@ -1482,6 +2071,7 @@ fun BrowserScreen(
                     }
                 }
             }
+        }
 
             // Floating Find on Page Search Bar
             AnimatedVisibility(
@@ -2489,6 +3079,34 @@ private fun buildDocumentStartScript(browserSettings: BrowserSettings): String {
         jsList.add("if (window.Notification) { window.Notification.requestPermission = () => Promise.resolve('denied'); window.Notification.permission = 'denied'; }")
     }
 
+    // Background Playback Visibility Spoofing (Keeps YouTube & HTML5 media playing when backgrounded/screen off)
+    if (browserSettings.isBackgroundPlayEnabled) {
+        jsList.add("""
+            try {
+                Object.defineProperty(document, 'hidden', { get: function() { return false; }, configurable: true });
+                Object.defineProperty(document, 'visibilityState', { get: function() { return 'visible'; }, configurable: true });
+                Object.defineProperty(document, 'webkitVisibilityState', { get: function() { return 'visible'; }, configurable: true });
+                Object.defineProperty(document, 'webkitHidden', { get: function() { return false; }, configurable: true });
+
+                const origDocAddEventListener = document.addEventListener;
+                document.addEventListener = function(type, listener, options) {
+                    if (type === 'visibilitychange' || type === 'webkitvisibilitychange') {
+                        return;
+                    }
+                    return origDocAddEventListener.apply(this, arguments);
+                };
+
+                const origWindowAddEventListener = window.addEventListener;
+                window.addEventListener = function(type, listener, options) {
+                    if (type === 'visibilitychange' || type === 'webkitvisibilitychange' || type === 'pagehide') {
+                        return;
+                    }
+                    return origWindowAddEventListener.apply(this, arguments);
+                };
+            } catch (_) {}
+        """.trimIndent())
+    }
+
     // YouTube SPA Ad Stripper, Parameter Cleaner & Navigation Observer at DocumentStart
     jsList.add("""
         try {
@@ -2955,6 +3573,17 @@ class NestedScrollWebView @JvmOverloads constructor(
     private val scrollOffset = IntArray(2)
     private var nestedOffsetY = 0
 
+    var isMediaPlaying: Boolean = false
+    var isBackgroundPlayEnabled: Boolean = false
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        if (isMediaPlaying && isBackgroundPlayEnabled) {
+            super.onWindowVisibilityChanged(View.VISIBLE)
+        } else {
+            super.onWindowVisibilityChanged(visibility)
+        }
+    }
+
     init {
         isNestedScrollingEnabled = true
         isFocusable = true
@@ -3102,6 +3731,41 @@ private fun createConfiguredWebView(
         // Ensure proper focusability for soft keyboard (IME) input
         isFocusable = true
         isFocusableInTouchMode = true
+
+        isBackgroundPlayEnabled = browserSettings.isBackgroundPlayEnabled
+        addJavascriptInterface(
+            object {
+                @android.webkit.JavascriptInterface
+                fun onMediaPlay(title: String?) {
+                    post {
+                        isMediaPlaying = true
+                        com.panda.browser.util.MediaPlaybackService.start(
+                            context = context,
+                            title = title ?: this@apply.title ?: "Playing Web Media",
+                            domain = this@apply.url?.let { com.panda.browser.engine.NetworkFilter.extractHost(it) } ?: "Panda Browser",
+                            isPlaying = true
+                        )
+                    }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun onMediaPause() {
+                    post {
+                        isMediaPlaying = false
+                        com.panda.browser.util.MediaPlaybackService.updateState(context, isPlaying = false)
+                    }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun onMediaEnded() {
+                    post {
+                        isMediaPlaying = false
+                        com.panda.browser.util.MediaPlaybackService.stop(context)
+                    }
+                }
+            },
+            "PandaMediaBridge"
+        )
 
         // Zero-Storage Autofill policy: delegate to Android AutofillManager without browser saving unencrypted credentials
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
@@ -3431,6 +4095,32 @@ private fun createConfiguredWebView(
 
                 // Inject YouTube SponsorBlock, Return YouTube Dislike, resolution matching & Twitch optimizations
                 injectMediaEnhancements(view, url, browserSettings, context)
+
+                if (browserSettings.isBackgroundPlayEnabled) {
+                    val mediaHookJs = """
+                        (function() {
+                            function hookMedia(el) {
+                                if (el.__panda_hooked) return;
+                                el.__panda_hooked = true;
+                                el.addEventListener('play', function() {
+                                    if (window.PandaMediaBridge) window.PandaMediaBridge.onMediaPlay(document.title);
+                                });
+                                el.addEventListener('pause', function() {
+                                    if (window.PandaMediaBridge) window.PandaMediaBridge.onMediaPause();
+                                });
+                                el.addEventListener('ended', function() {
+                                    if (window.PandaMediaBridge) window.PandaMediaBridge.onMediaEnded();
+                                });
+                            }
+                            document.querySelectorAll('video, audio').forEach(hookMedia);
+                            const observer = new MutationObserver(function() {
+                                document.querySelectorAll('video, audio').forEach(hookMedia);
+                            });
+                            observer.observe(document.documentElement, { childList: true, subtree: true });
+                        })();
+                    """.trimIndent()
+                    view?.evaluateJavascript(mediaHookJs, null)
+                }
 
                 // Trigger subtle haptic pulse when page finish loads
                 onPageFinishedSuccess()

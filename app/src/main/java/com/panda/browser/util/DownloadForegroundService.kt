@@ -1,7 +1,9 @@
 package com.panda.browser.util
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -10,11 +12,13 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.panda.browser.MainActivity
 
 /**
  * DownloadForegroundService — Dedicated foreground service for active downloads.
  * Conforms to Android 14–17 FOREGROUND_SERVICE_TYPE_DATA_SYNC specifications.
- * Houses ongoing notification and live updates for the Android 16/17 dynamic pill.
+ * Implements Android 16/17 Live Updates API (requestPromotedOngoing, shortCriticalText, ProgressStyle)
+ * for the dynamic pill and status-bar chip.
  */
 class DownloadForegroundService : Service() {
 
@@ -72,15 +76,17 @@ class DownloadForegroundService : Service() {
 
     private fun initChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // Live Updates on Android 16/17 require IMPORTANCE_DEFAULT channel to qualify for promotion
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 CHANNEL_NAME,
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Shows active download progress in status bar and dynamic pill"
                 setShowBadge(false)
                 enableVibration(false)
                 enableLights(false)
+                setSound(null, null)
             }
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             nm?.createNotificationChannel(channel)
@@ -135,25 +141,55 @@ class DownloadForegroundService : Service() {
         progressPercent: Int,
         speedText: String,
         sizeText: String
-    ): android.app.Notification {
+    ): Notification {
         val content = if (speedText.isNotBlank()) {
             "$progressPercent% • $speedText • $sizeText"
         } else {
             "$progressPercent%"
         }
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        // Tap action: explicit PendingIntent opening in-app Downloads sheet
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_OPEN_DOWNLOADS, true)
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            this,
+            NOTIFICATION_ID,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+        )
+
+        val criticalText = "${progressPercent.coerceIn(0, 100)}%" // Strictly <= 7 chars for Android 16/17 dynamic pill
+
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(fileName)
             .setContentText(content)
-            .setSubText("$progressPercent%") // Promoted short critical text for status bar / front-camera dynamic pill
+            .setSubText(criticalText)
+            .setContentIntent(contentPendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setProgress(100, progressPercent.coerceIn(0, 100), progressPercent <= 0)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .build()
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+
+        val notif = builder.build()
+
+        // Android 16/17 Live Updates promotion extras & ProgressStyle (API 36+)
+        if (Build.VERSION.SDK_INT >= 36) {
+            notif.extras.putBoolean("android.requestPromotedOngoing", true)
+            notif.extras.putCharSequence("android.shortCriticalText", criticalText)
+            try {
+                val progressStyle = Notification.ProgressStyle()
+                    .setProgress(progressPercent.coerceIn(0, 100))
+                val method = Notification.ProgressStyle::class.java.getMethod("buildStyledNotification", Notification::class.java)
+                method.invoke(progressStyle, notif)
+            } catch (_: Throwable) {}
+        }
+
+        return notif
     }
 }

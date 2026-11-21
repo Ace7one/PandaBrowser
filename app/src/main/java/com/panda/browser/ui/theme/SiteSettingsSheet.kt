@@ -71,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +81,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.panda.browser.data.BrowserSettings
 import com.panda.browser.data.SitePermissionState
 import com.panda.browser.util.HapticsManager
@@ -101,6 +103,7 @@ fun SiteSettingsSheet(
     val siteSettings = settings.siteSettings
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scrollState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
     var showUnusedPermissionInfo by remember { mutableStateOf(false) }
     var showDeleteAllDataConfirmDialog by remember { mutableStateOf(false) }
     var showSiteDataViewerSheet by remember { mutableStateOf(false) }
@@ -783,9 +786,14 @@ fun SiteSettingsSheet(
             android.webkit.WebStorage.getInstance().getOrigins { map ->
                 originsList.clear()
                 if (map != null) {
+                    val cookieManager = android.webkit.CookieManager.getInstance()
                     for ((_, originObj) in map) {
                         if (originObj is android.webkit.WebStorage.Origin) {
-                            originsList.add(originObj.origin to originObj.usage)
+                            val cookies = try { cookieManager.getCookie(originObj.origin) } catch (_: Throwable) { null }
+                            // Filter out 0-byte ghost origins that have no cookies
+                            if (originObj.usage > 0L || !cookies.isNullOrEmpty()) {
+                                originsList.add(originObj.origin to originObj.usage)
+                            }
                         }
                     }
                 }
@@ -826,25 +834,41 @@ fun SiteSettingsSheet(
                     onClick = {
                         triggerTapHaptic()
                         try {
-                            val webStorage = android.webkit.WebStorage.getInstance()
-                            val originsToDelete = originsList.map { it.first }.toList()
-                            for (origin in originsToDelete) {
-                                webStorage.deleteOrigin(origin)
-                            }
-                            webStorage.deleteAllData()
                             val cookieManager = android.webkit.CookieManager.getInstance()
                             cookieManager.removeAllCookies {
                                 cookieManager.flush()
-                            }
-                            try { context.cacheDir.deleteRecursively() } catch (_: Exception) {}
-                            originsList.clear()
-                            webStorage.getOrigins { map ->
-                                originsList.clear()
-                                if (map != null) {
-                                    for ((_, originObj) in map) {
-                                        if (originObj is android.webkit.WebStorage.Origin) {
-                                            originsList.add(originObj.origin to originObj.usage)
+                                val webStorage = android.webkit.WebStorage.getInstance()
+                                if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DELETE_BROWSING_DATA)) {
+                                    try {
+                                        androidx.webkit.WebStorageCompat.deleteBrowsingData(
+                                            webStorage,
+                                            androidx.core.content.ContextCompat.getMainExecutor(context)
+                                        ) {
+                                            try { context.cacheDir.deleteRecursively() } catch (_: Exception) {}
+                                            refreshOrigins()
                                         }
+                                    } catch (_: Throwable) {
+                                        val originsToDelete = originsList.map { it.first }.toList()
+                                        for (origin in originsToDelete) {
+                                            webStorage.deleteOrigin(origin)
+                                        }
+                                        webStorage.deleteAllData()
+                                        try { context.cacheDir.deleteRecursively() } catch (_: Exception) {}
+                                        coroutineScope.launch {
+                                            kotlinx.coroutines.delay(350)
+                                            refreshOrigins()
+                                        }
+                                    }
+                                } else {
+                                    val originsToDelete = originsList.map { it.first }.toList()
+                                    for (origin in originsToDelete) {
+                                        webStorage.deleteOrigin(origin)
+                                    }
+                                    webStorage.deleteAllData()
+                                    try { context.cacheDir.deleteRecursively() } catch (_: Exception) {}
+                                    coroutineScope.launch {
+                                        kotlinx.coroutines.delay(350)
+                                        refreshOrigins()
                                     }
                                 }
                             }

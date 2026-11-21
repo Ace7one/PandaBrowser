@@ -39,6 +39,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -82,6 +84,8 @@ fun DownloadsSheet(
     val downloadsList = remember { mutableStateListOf<DownloadItem>() }
     val activeStats = remember { mutableStateMapOf<Long, ActiveDownloadStats>() }
 
+    val liveServiceStats by com.panda.browser.util.DownloadNotificationManager.liveStatsMap.collectAsState()
+
     fun refresh() {
         downloadsList.clear()
         downloadsList.addAll(dbHelper.getDownloads())
@@ -95,7 +99,6 @@ fun DownloadsSheet(
     LaunchedEffect(visible) {
         var lastPollTime = System.currentTimeMillis()
         while (isActive) {
-            delay(1200)
             val now = System.currentTimeMillis()
             val timeDeltaSec = (now - lastPollTime).coerceAtLeast(1) / 1000.0
             lastPollTime = now
@@ -120,7 +123,7 @@ fun DownloadsSheet(
                                 val total = if (totalCol >= 0) it.getLong(totalCol).takeIf { t -> t > 0 } ?: item.fileSize else item.fileSize
                                 val status = if (statusCol >= 0) it.getInt(statusCol) else 0
 
-                                val prevStats = activeStats[item.downloadId]
+                                val prevStats = activeStats[item.downloadId] ?: liveServiceStats[item.downloadId]
                                 val prevBytes = prevStats?.downloadedBytes ?: 0L
                                 val prevSpeed = prevStats?.speedBps ?: 0L
 
@@ -146,6 +149,7 @@ fun DownloadsSheet(
                     }
                 }
             }
+            delay(1200)
         }
     }
 
@@ -245,7 +249,7 @@ fun DownloadsSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(downloadsList, key = { it.id }) { item ->
-                        val stats = activeStats[item.downloadId]
+                        val stats = liveServiceStats[item.downloadId] ?: activeStats[item.downloadId]
                         val isActivelyDownloading = stats?.isRunning == true || item.status.startsWith("Downloading")
                         val progressFraction = if (stats != null && stats.totalBytes > 0) {
                             (stats.downloadedBytes.toFloat() / stats.totalBytes).coerceIn(0.05f, 1f)
