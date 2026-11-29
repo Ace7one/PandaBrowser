@@ -1,15 +1,15 @@
 ====================================================================================================================
-                        PANDABROWSER v3.1.4 (Alpha) MASTER ENGINEERING & QUALITY CONTROL (QC) REPORT
+                        PANDABROWSER v3.1.5 (Alpha) MASTER ENGINEERING & QUALITY CONTROL (QC) REPORT
 ====================================================================================================================
-Build Timestamp: November 21, 2026
+Build Timestamp: November 29, 2026
 Target Package: com.panda.browser
-Version Code: 43
-Version Name: 3.1.4 (Alpha)
+Version Code: 44
+Version Name: 3.1.5 (Alpha)
 Target Device: Motorola Edge 60 Pro (MediaTek Dimensity 8300, 8GB LPDDR5X, Android 17 / API 37, 120Hz AMOLED)
-Release APK Artifact: PandaBrowser_v3.1.4_Alpha.apk
+Release APK Artifact: PandaBrowser_v3.1.5_Alpha.apk
 
 ====================================================================================================================
-SECTION 1: TARGETED FIXES & UPGRADES VERIFICATION (v3.1.4 Alpha)
+SECTION 1: TARGETED FIXES & UPGRADES VERIFICATION (v3.1.5 Alpha)
 ====================================================================================================================
 
 1. BROWSER SETTINGS SEARCH: INDEX ALL QUICK TOOLS & TILES + ROW-LEVEL FILTERING
@@ -135,8 +135,28 @@ Background Media Playback                       | [PASS]  | MediaPlaybackService
 Settings Search & Full Backup Engine            | [PASS]  | Row-level filtering, 11 Quick Tools, typed SharedPreferences dump.
 
 ====================================================================================================================
-SECTION 3: HISTORICAL QC ARCHIVE (v3.0.1 & v3.0.0)
+SECTION 3: HISTORICAL QC ARCHIVE
 ====================================================================================================================
+- Version 3.1.4 (versionCode 43):
+  * Ongoing internal build sync and auto-increment trigger verification.
+
+- Version 3.1.3 (versionCode 42):
+  * Full non-sensitive typed Settings Export/Import with live UI rehydration.
+  * Automated Gradle versioning (autoIncrementVersion).
+  * Released APKs organized into /releases directory.
+
+- Version 3.1.2 (versionCode 41):
+  * UI tweaks to AboutSheet and Settings to format version as V3.1.2.
+  * Bumped BACKUP_VERSION_NAME to match build config.
+
+- Version 3.1.0 (versionCode 39):
+  * Browser Settings Search (11 quick tools, row-level filtering).
+  * Address Bar Layout Toggle (Floating Bottom vs Classic Top).
+  * Stored Site Data bulk wipe fix (WebStorageCompat).
+  * Downloads UI overhaul with Live Updates API & duplicate notification elimination.
+  * Full JSON Settings Backup/Restore (Schema V2) with Privacy Denylist.
+  * Working Background Playback (MediaPlaybackService + Web visibility spoofing).
+
 - Version 3.0.1 (versionCode 38):
   * Stored Site Data bulk delete handler parity & usage formatting.
   * YouTube mobile SPA /youtubei/v1/player JSON ad stripping & RYD dislike selector isolation.
@@ -159,5 +179,5 @@ SECTION 3: HISTORICAL QC ARCHIVE (v3.0.1 & v3.0.0)
 ====================================================================================================================
 QC VERIFICATION CONCLUSION:
 All 6 master release fixes, the comprehensive full-app QC/QA matrix, and non-regression constraints
-for PandaBrowser v3.1.4 (Alpha) (versionCode 43) are fully verified, clean, and ready for release.
+for PandaBrowser v3.1.5 (Alpha) (versionCode 44) are fully verified, clean, and ready for release.
 ====================================================================================================================
