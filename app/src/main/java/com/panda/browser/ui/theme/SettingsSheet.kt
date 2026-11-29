@@ -1720,7 +1720,7 @@ fun SettingsSheet(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Version ${BuildConfig.VERSION_NAME} • Made by Agnish Chatterjee",
+                                    text = "V${BuildConfig.VERSION_NAME} • Made by Agnish Chatterjee",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

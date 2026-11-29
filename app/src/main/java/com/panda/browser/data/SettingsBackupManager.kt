@@ -23,7 +23,7 @@ import javax.crypto.spec.SecretKeySpec
  */
 object SettingsBackupManager {
 
-    private const val BACKUP_VERSION_NAME = "3.1.0"
+    private const val BACKUP_VERSION_NAME = "3.1.2 (Alpha)"
     private const val MAGIC_HEADER = "PANDA_ENC_V1"
     private const val ITERATIONS = 10_000
     private const val KEY_LENGTH_BITS = 256
