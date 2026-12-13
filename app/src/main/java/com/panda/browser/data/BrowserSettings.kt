@@ -208,6 +208,10 @@ class BrowserSettings {
     // Hardware Display & Animation Preset
     var animationPreset by mutableStateOf(AnimationPreset.ULTRA_SMOOTH)
 
+    // Developer Tools & Web Inspector
+    var isWebInspectorEnabled by mutableStateOf(false)
+    var isUsbDebuggingEnabled by mutableStateOf(false)
+
     // Media & Content Enhancer (YouTube SponsorBlock, RYD, Resolution & Background Play)
     var isDrmProtectedContentEnabled by mutableStateOf(true)
     var isBackgroundPlayEnabled by mutableStateOf(false)
@@ -470,6 +474,10 @@ class BrowserSettings {
             animationPreset = AnimationPreset.entries.find { it.id == savedAnimPreset } ?: AnimationPreset.ULTRA_SMOOTH
         }
 
+        // Developer tools
+        isWebInspectorEnabled = prefs.getBoolean("dev_web_inspector_enabled", false)
+        isUsbDebuggingEnabled = prefs.getBoolean("dev_usb_debugging_enabled", false)
+
         // Media & Content Enhancer
         isDrmProtectedContentEnabled = prefs.getBoolean("media_drm_enabled", isDrmProtectedContentEnabled)
         isBackgroundPlayEnabled = prefs.getBoolean("media_background_play", isBackgroundPlayEnabled)
@@ -664,6 +672,9 @@ class BrowserSettings {
 
             putString("toolbar_position", toolbarPosition.id)
             putString("toolbar_actions_csv", toolbarActions.joinToString(",") { it.id })
+
+            putBoolean("dev_web_inspector_enabled", isWebInspectorEnabled)
+            putBoolean("dev_usb_debugging_enabled", isUsbDebuggingEnabled)
 
             putString("animation_preset", animationPreset.id)
             putBoolean("media_drm_enabled", isDrmProtectedContentEnabled)

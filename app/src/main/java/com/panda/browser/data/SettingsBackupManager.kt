@@ -23,7 +23,7 @@ import javax.crypto.spec.SecretKeySpec
  */
 object SettingsBackupManager {
 
-    private const val BACKUP_VERSION_NAME = "3.1.2 (Alpha)"
+    private const val BACKUP_VERSION_NAME = "3.2.0 (Alpha)"
     private const val MAGIC_HEADER = "PANDA_ENC_V1"
     private const val ITERATIONS = 10_000
     private const val KEY_LENGTH_BITS = 256
@@ -125,6 +125,8 @@ object SettingsBackupManager {
                     put("media_yt_cellular_res", settings.youtubeCellularResolution)
                     put("download_parallel_downloading", settings.downloadSettings.parallelDownloading)
                     put("download_show_progress_notification", settings.downloadSettings.showProgressNotification)
+                    put("dev_web_inspector_enabled", settings.isWebInspectorEnabled)
+                    put("dev_usb_debugging_enabled", settings.isUsbDebuggingEnabled)
                 }
                 sections.put("general", general)
             }

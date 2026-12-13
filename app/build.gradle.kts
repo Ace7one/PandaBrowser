@@ -1,24 +1,30 @@
 import java.util.Properties
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.nio.charset.StandardCharsets
 
 val versionPropsFile = rootProject.file("version.properties")
 val versionProps = Properties()
 
 if (versionPropsFile.exists()) {
-    versionProps.load(FileInputStream(versionPropsFile))
+    val cleanContent = versionPropsFile.readText(StandardCharsets.UTF_8).replace("\u0000", "")
+    versionProps.load(cleanContent.reader())
 } else {
     versionProps["VERSION_MAJOR"] = "3"
-    versionProps["VERSION_MINOR"] = "1"
-    versionProps["VERSION_PATCH"] = "3"
-    versionProps["VERSION_CODE"] = "42"
-    versionProps.store(FileOutputStream(versionPropsFile), null)
+    versionProps["VERSION_MINOR"] = "2"
+    versionProps["VERSION_PATCH"] = "0"
+    versionProps["VERSION_CODE"] = "45"
+    OutputStreamWriter(FileOutputStream(versionPropsFile), StandardCharsets.UTF_8).use {
+        versionProps.store(it, null)
+    }
 }
 
 val vMajor = versionProps.getProperty("VERSION_MAJOR")?.toInt() ?: 3
-val vMinor = versionProps.getProperty("VERSION_MINOR")?.toInt() ?: 1
-val vPatch = versionProps.getProperty("VERSION_PATCH")?.toInt() ?: 3
-val vCode = versionProps.getProperty("VERSION_CODE")?.toInt() ?: 42
+val vMinor = versionProps.getProperty("VERSION_MINOR")?.toInt() ?: 2
+val vPatch = versionProps.getProperty("VERSION_PATCH")?.toInt() ?: 0
+val vCode = versionProps.getProperty("VERSION_CODE")?.toInt() ?: 45
 val vName = "$vMajor.$vMinor.$vPatch (Alpha)"
 
 plugins {
@@ -90,27 +96,31 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
 }
 
+val versionFile = layout.projectDirectory.file("../version.properties")
 val autoIncrementVersion = tasks.register("autoIncrementVersion") {
+    val propFile = versionFile.asFile
+    inputs.file(propFile)
+    outputs.file(propFile)
     doLast {
-        val f = File("../version.properties")
-        if (f.exists()) {
+        if (propFile.exists()) {
             val props = Properties()
-            props.load(FileInputStream(f))
+            val cleanContent = propFile.readText(StandardCharsets.UTF_8).replace("\u0000", "")
+            props.load(cleanContent.reader())
             
-            val currentPatch = props.getProperty("VERSION_PATCH")?.toInt() ?: 3
-            val currentCode = props.getProperty("VERSION_CODE")?.toInt() ?: 42
+            val currentPatch = props.getProperty("VERSION_PATCH")?.toInt() ?: 0
+            val currentCode = props.getProperty("VERSION_CODE")?.toInt() ?: 45
             
             props.setProperty("VERSION_PATCH", (currentPatch + 1).toString())
             props.setProperty("VERSION_CODE", (currentCode + 1).toString())
             
-            props.store(FileOutputStream(f), "Auto-incremented by Gradle build")
+            OutputStreamWriter(FileOutputStream(propFile), StandardCharsets.UTF_8).use {
+                props.store(it, "Auto-incremented by Gradle build")
+            }
             println("Auto-incremented version to ${props.getProperty("VERSION_MAJOR")}.${props.getProperty("VERSION_MINOR")}.${props.getProperty("VERSION_PATCH")} (Alpha) with versionCode ${props.getProperty("VERSION_CODE")}")
         }
     }
 }
 
-tasks.whenTaskAdded {
-    if (name == "assembleRelease" || name == "assembleDebug") {
-        finalizedBy(autoIncrementVersion)
-    }
+tasks.matching { it.name == "assembleRelease" || it.name == "assembleDebug" }.configureEach {
+    finalizedBy(autoIncrementVersion)
 }

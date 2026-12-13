@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Shield
@@ -120,6 +121,7 @@ fun TabSwitcherView(
     onCloseAllArchivedTabs: () -> Unit = {},
     onFreezeTab: (String) -> Unit = {},
     onMoveTab: (Int, Int) -> Unit = { _, _ -> },
+    onOpenRecentlyClosedTabs: (() -> Unit)? = null,
     onNewTab: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
@@ -158,7 +160,7 @@ fun TabSwitcherView(
                         .statusBarsPadding()
                         .navigationBarsPadding()
                 ) {
-                    // TOP CENTER ONLY: Clean animated pill switcher. Nothing else on top.
+                    // TOP CENTER ONLY: Clean animated pill switcher + Recent Tabs button.
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -188,6 +190,22 @@ fun TabSwitcherView(
                                 )
                             }
                         }
+
+                        onOpenRecentlyClosedTabs?.let { onOpen ->
+                            BouncyIconButton(
+                                onClick = onOpen,
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .padding(end = 16.dp)
+                                    .size(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.History,
+                                    contentDescription = "Recently Closed Tabs",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
 
                     // MAIN BODY: Grid with smooth animated crossfade between Sections
@@ -207,7 +225,7 @@ fun TabSwitcherView(
                                     EmptyStateView(
                                         emoji = "🐼",
                                         title = "No Open Tabs",
-                                        subtitle = "Tap '+ New Tab' below to start exploring the web."
+                                        subtitle = "Tap 'New' below to start exploring the web."
                                     )
                                 } else {
                                     LazyVerticalGrid(
@@ -385,7 +403,7 @@ fun TabSwitcherView(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "+ New",
+                                text = "New",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,

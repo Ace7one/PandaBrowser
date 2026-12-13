@@ -15,7 +15,10 @@ enum class ToolbarAction(val id: String, val title: String) {
     SHARE("share", "Share"),
     TABS("tabs", "Tab Switcher"),
     QUICK_TOOLS("quick_tools", "Quick Tools"),
-    NEW_TAB("new_tab", "New Tab");
+    NEW_TAB("new_tab", "New Tab"),
+    RECENT_TABS("recent_tabs", "Recent Tabs"),
+    INSPECT_PAGE("inspect_page", "Inspect Page"),
+    VIEW_SOURCE("view_source", "View Source");
 
     companion object {
         val defaultActions = listOf(

@@ -119,11 +119,15 @@ class TabManager(initialHomeUrl: String = "panda://home") {
         return restoredTab
     }
 
-    fun closeTab(tabId: String, fallbackUrl: String? = null) {
+    fun closeTab(tabId: String, fallbackUrl: String? = null, dbHelper: BrowserDatabaseHelper? = null) {
         val index = tabs.indexOfFirst { it.id == tabId }
         if (index == -1) return
 
         val targetTab = tabs[index]
+        if (!targetTab.isPrivate && targetTab.url.isNotBlank() && targetTab.url != "about:blank" && targetTab.url != "panda://home") {
+            dbHelper?.addClosedTab(title = targetTab.title, url = targetTab.url)
+        }
+
         recentlyClosedTabs.add(ClosedTabInfo(tab = targetTab, index = index))
         if (recentlyClosedTabs.size > 20) {
             recentlyClosedTabs.removeAt(0)
@@ -167,7 +171,13 @@ class TabManager(initialHomeUrl: String = "panda://home") {
         }
     }
 
-    fun closeAllTabs(fallbackUrl: String? = null) {
+    fun closeAllTabs(fallbackUrl: String? = null, dbHelper: BrowserDatabaseHelper? = null) {
+        val batchId = "batch_${System.currentTimeMillis()}"
+        tabs.forEach { targetTab ->
+            if (!targetTab.isPrivate && targetTab.url.isNotBlank() && targetTab.url != "about:blank" && targetTab.url != "panda://home") {
+                dbHelper?.addClosedTab(title = targetTab.title, url = targetTab.url, batchId = batchId)
+            }
+        }
         webViewPool.values.forEach { webView ->
             webView.stopLoading()
             webView.destroy()

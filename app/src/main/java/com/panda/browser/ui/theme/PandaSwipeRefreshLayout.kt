@@ -13,15 +13,10 @@ import kotlin.math.abs
  * PandaSwipeRefreshLayout — Precision-calibrated pull-to-refresh container for PandaBrowser.
  *
  * Implements strict gesture gating:
- * 1. Strict Touch-Down Top Gate: Pull-to-refresh can ONLY initiate if the page was ALREADY at
- *    scrollY == 0 at ACTION_DOWN. Continuous upward momentum scrolls overshooting the top edge
- *    are blocked from hijacking the gesture until the finger lifts.
- * 2. Raised Trigger Distance & Damping: Requires >= 145dp of physical downward pull with visual
- *    damping (~0.42) before committing. Releasing early springs back smoothly without reloading.
- * 3. Strict Vertical Angle Locking: Only claims gesture if dy > touchSlop * 2 and |dy| > 2.2 * |dx|.
- *    Diagonal swipes, horizontal carousels, and edge-back swipes never trigger refresh.
- * 4. Commit Feedback: Exactly one subtle tactile haptic tick and visual lock-in state fires when
- *    crossing the commit threshold.
+ * 1. Multi-Touch Pinch Guard: Strictly disabled if pointerCount > 1.
+ * 2. Touch-Down Top Gate: Pull-to-refresh can ONLY initiate if scrollY == 0 at ACTION_DOWN.
+ * 3. Deadzone & Trigger Threshold: 28dp deadzone, 140dp trigger threshold with ~0.45f drag multiplier.
+ * 4. Strict Vertical Dominance Angle Lock: deltaY >= 2.0f * abs(deltaX). Disabled for remainder if horizontal.
  */
 class PandaSwipeRefreshLayout @JvmOverloads constructor(
     context: Context,
@@ -33,6 +28,7 @@ class PandaSwipeRefreshLayout @JvmOverloads constructor(
 
     // Touch-Down Top Gate state
     private var isTopAtDown: Boolean = false
+    private var isGestureDisabledForPointer: Boolean = false
     private var downX: Float = 0f
     private var downY: Float = 0f
     private var isGestureCaptured: Boolean = false
@@ -41,11 +37,11 @@ class PandaSwipeRefreshLayout @JvmOverloads constructor(
     // Target child WebView
     var targetWebView: WebView? = null
 
-    // Threshold in pixels (~145dp)
-    private val commitThresholdPx: Float = 145f * density
+    // Deadzone (28dp) and Trigger Threshold (140dp)
+    private val deadZonePx: Float = 28f * density
+    private val commitThresholdPx: Float = 140f * density
 
     init {
-        // Set higher commit distance (145dp)
         setDistanceToTriggerSync(commitThresholdPx.toInt())
     }
 
@@ -55,6 +51,14 @@ class PandaSwipeRefreshLayout @JvmOverloads constructor(
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        // Multi-Touch Pinch Guard: disable if pointerCount > 1
+        if (ev.pointerCount > 1) {
+            isTopAtDown = false
+            isGestureCaptured = false
+            isGestureDisabledForPointer = true
+            return false
+        }
+
         val wv = targetWebView ?: (getChildAt(0) as? WebView)
 
         when (ev.actionMasked) {
@@ -63,24 +67,21 @@ class PandaSwipeRefreshLayout @JvmOverloads constructor(
                 downY = ev.y
                 isGestureCaptured = false
                 hasFiredCommitHaptic = false
+                isGestureDisabledForPointer = false
 
-                // 1. Strict Touch-Down Top Gate: Page MUST be at scrollY == 0 right at ACTION_DOWN
                 val canScrollUp = wv?.canScrollVertically(-1) == true || (wv?.scrollY ?: 0) > 0
                 isTopAtDown = !canScrollUp
 
-                // If not at top at ACTION_DOWN, block interception for the entire duration of this gesture
                 if (!isTopAtDown) {
                     return false
                 }
             }
 
             MotionEvent.ACTION_MOVE -> {
-                // If the gesture did not start at top, strictly reject interception
-                if (!isTopAtDown) {
+                if (!isTopAtDown || isGestureDisabledForPointer) {
                     return false
                 }
 
-                // If webview has somehow scrolled down during movement, reject
                 if (canChildScrollUp()) {
                     isTopAtDown = false
                     return false
@@ -89,12 +90,17 @@ class PandaSwipeRefreshLayout @JvmOverloads constructor(
                 val dx = ev.x - downX
                 val dy = ev.y - downY
 
-                // 2. Strict Vertical Angle Locking:
-                // Only allow pull-down if dy > touchSlop * 2 AND |dy| > 2.2 * |dx|
-                if (dy > touchSlop * 2 && dy > 2.2f * abs(dx)) {
+                // Check deadzone
+                if (dy < deadZonePx && abs(dx) < touchSlop) {
+                    return false
+                }
+
+                // Strict Vertical Dominance Angle Lock: dy >= 2.0f * abs(dx)
+                if (dy >= deadZonePx && dy >= 2.0f * abs(dx)) {
                     isGestureCaptured = true
-                } else if (abs(dx) > touchSlop || (dy < 0 && abs(dy) > touchSlop)) {
-                    // Moving horizontally or upward -> release gate
+                } else if (abs(dx) > touchSlop || dy < -touchSlop) {
+                    // Lock disabled for remainder of gesture if horizontal or upward drag occurs first
+                    isGestureDisabledForPointer = true
                     isTopAtDown = false
                     return false
                 }
@@ -104,6 +110,7 @@ class PandaSwipeRefreshLayout @JvmOverloads constructor(
                 isTopAtDown = false
                 isGestureCaptured = false
                 hasFiredCommitHaptic = false
+                isGestureDisabledForPointer = false
             }
         }
 
@@ -115,13 +122,20 @@ class PandaSwipeRefreshLayout @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.pointerCount > 1) {
+            isTopAtDown = false
+            isGestureCaptured = false
+            isGestureDisabledForPointer = true
+            return false
+        }
+
         if (!isTopAtDown && !isGestureCaptured) {
             return false
         }
 
         when (ev.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
-                val currentPullDistance = (ev.y - downY) * 0.42f // Visual damping multiplier
+                val currentPullDistance = ((ev.y - downY) - deadZonePx).coerceAtLeast(0f) * 0.45f
                 if (currentPullDistance >= commitThresholdPx && !hasFiredCommitHaptic) {
                     HapticsManager.performTick(context)
                     hasFiredCommitHaptic = true
@@ -133,6 +147,7 @@ class PandaSwipeRefreshLayout @JvmOverloads constructor(
                 isTopAtDown = false
                 isGestureCaptured = false
                 hasFiredCommitHaptic = false
+                isGestureDisabledForPointer = false
                 if (ev.actionMasked == MotionEvent.ACTION_UP) {
                     performClick()
                 }

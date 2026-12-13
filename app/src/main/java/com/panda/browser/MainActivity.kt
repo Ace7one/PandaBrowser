@@ -71,6 +71,9 @@ class MainActivity : ComponentActivity() {
         // Asynchronously load & parse DuckDuckGo Tracker Radar & EasyList on Dispatchers.Default (Optimization #4)
         NetworkFilter.initializeAsync()
 
+        // Cold-Start Download Reconciliation: Auto-heal completed downloads & set interrupted downloads to PAUSED/FAILED
+        com.panda.browser.data.BrowserDatabaseHelper.getInstance(this).reconcileDownloads(this)
+
         // Request notification permission on Android 13+ (API 33+) so download progress notifications show up
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

@@ -31,6 +31,15 @@ data class DownloadItem(
     val timestamp: Long
 )
 
+data class ClosedTabItem(
+    val id: Long,
+    val title: String,
+    val url: String,
+    val favicon: String? = null,
+    val closedAt: Long = System.currentTimeMillis(),
+    val batchId: String? = null
+)
+
 /**
  * SQLite helper for zero-dependency, high-speed persistent storage of
  * browsing history, bookmarks, and downloads.
@@ -47,6 +56,7 @@ class BrowserDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABA
         private const val TABLE_HISTORY = "history"
         private const val TABLE_BOOKMARKS = "bookmarks"
         private const val TABLE_DOWNLOADS = "downloads"
+        private const val TABLE_CLOSED_TABS = "closed_tabs"
 
         @Volatile
         private var instance: BrowserDatabaseHelper? = null
@@ -96,6 +106,19 @@ class BrowserDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABA
             )
             """.trimIndent()
         )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_CLOSED_TABS (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                url TEXT NOT NULL,
+                favicon TEXT,
+                closed_at INTEGER NOT NULL,
+                batch_id TEXT
+            )
+            """.trimIndent()
+        )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -104,6 +127,20 @@ class BrowserDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABA
                 db.execSQL("ALTER TABLE $TABLE_BOOKMARKS ADD COLUMN folder TEXT DEFAULT '$FOLDER_MOBILE'")
             } catch (_: Exception) {}
         }
+        try {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS $TABLE_CLOSED_TABS (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    title TEXT NOT NULL,
+                    url TEXT NOT NULL,
+                    favicon TEXT,
+                    closed_at INTEGER NOT NULL,
+                    batch_id TEXT
+                )
+                """.trimIndent()
+            )
+        } catch (_: Exception) {}
     }
 
     // --- History Operations ---
@@ -159,6 +196,7 @@ class BrowserDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABA
     fun clearHistory() {
         val db = writableDatabase
         db.delete(TABLE_HISTORY, null, null)
+        clearClosedTabs()
     }
 
     // --- Bookmarks Operations ---
@@ -349,5 +387,107 @@ class BrowserDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABA
     fun clearDownloads() {
         val db = writableDatabase
         db.delete(TABLE_DOWNLOADS, null, null)
+    }
+
+    fun reconcileDownloads(context: Context) {
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? android.app.DownloadManager
+        val downloads = getDownloads()
+        for (item in downloads) {
+            val statusUpper = item.status.uppercase(java.util.Locale.ROOT)
+            if (statusUpper.contains("DOWNLOADING") || statusUpper.contains("QUEUED") || statusUpper.contains("RUNNING")) {
+                var isCompleted = false
+                if (item.downloadId > 0 && dm != null) {
+                    val query = android.app.DownloadManager.Query().setFilterById(item.downloadId)
+                    val cursor = try { dm.query(query) } catch (_: Exception) { null }
+                    cursor?.use {
+                        if (it.moveToFirst()) {
+                            val stCol = it.getColumnIndex(android.app.DownloadManager.COLUMN_STATUS)
+                            if (stCol >= 0 && it.getInt(stCol) == android.app.DownloadManager.STATUS_SUCCESSFUL) {
+                                isCompleted = true
+                            }
+                        }
+                    }
+                }
+                if (!isCompleted && !item.filePath.isNullOrBlank()) {
+                    val file = java.io.File(item.filePath)
+                    if (file.exists() && file.length() > 0 && (item.fileSize <= 0 || file.length() >= item.fileSize)) {
+                        isCompleted = true
+                    }
+                }
+                if (isCompleted) {
+                    updateDownloadStatus(item.id, "Completed")
+                } else {
+                    updateDownloadStatus(item.id, "Paused")
+                }
+            }
+        }
+    }
+
+    // --- Recently Closed Tabs Operations ---
+
+    fun addClosedTab(title: String, url: String, favicon: String? = null, batchId: String? = null) {
+        if (url.isBlank() || url == "about:blank" || url == "panda://home") return
+        val db = writableDatabase
+        val values = ContentValues().apply {
+            put("title", title.ifBlank { url })
+            put("url", url)
+            put("favicon", favicon)
+            put("closed_at", System.currentTimeMillis())
+            put("batch_id", batchId)
+        }
+        db.insert(TABLE_CLOSED_TABS, null, values)
+
+        // Enforce max 25 entries limit
+        db.execSQL("DELETE FROM $TABLE_CLOSED_TABS WHERE id NOT IN (SELECT id FROM $TABLE_CLOSED_TABS ORDER BY closed_at DESC LIMIT 25)")
+    }
+
+    fun getClosedTabs(): List<ClosedTabItem> {
+        val list = mutableListOf<ClosedTabItem>()
+        val db = readableDatabase
+        val cursor = try {
+            db.query(
+                TABLE_CLOSED_TABS,
+                arrayOf("id", "title", "url", "favicon", "closed_at", "batch_id"),
+                null, null, null, null,
+                "closed_at DESC"
+            )
+        } catch (_: Exception) { null }
+
+        cursor?.use {
+            val idIdx = it.getColumnIndexOrThrow("id")
+            val titleIdx = it.getColumnIndexOrThrow("title")
+            val urlIdx = it.getColumnIndexOrThrow("url")
+            val favIdx = it.getColumnIndexOrThrow("favicon")
+            val timeIdx = it.getColumnIndexOrThrow("closed_at")
+            val batchIdx = it.getColumnIndexOrThrow("batch_id")
+            while (it.moveToNext()) {
+                list.add(
+                    ClosedTabItem(
+                        id = it.getLong(idIdx),
+                        title = it.getString(titleIdx),
+                        url = it.getString(urlIdx),
+                        favicon = it.getString(favIdx),
+                        closedAt = it.getLong(timeIdx),
+                        batchId = it.getString(batchIdx)
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun deleteClosedTab(id: Long) {
+        val db = writableDatabase
+        db.delete(TABLE_CLOSED_TABS, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun deleteClosedTabsByBatch(batchId: String) {
+        val db = writableDatabase
+        db.delete(TABLE_CLOSED_TABS, "batch_id = ?", arrayOf(batchId))
+    }
+
+    fun clearClosedTabs() {
+        val db = writableDatabase
+        db.delete(TABLE_CLOSED_TABS, null, null)
     }
 }

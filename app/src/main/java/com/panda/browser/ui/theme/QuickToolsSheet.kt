@@ -68,6 +68,7 @@ fun QuickToolsSheet(
     onDismiss: () -> Unit,
     onNewPrivateTab: () -> Unit,
     onHistory: () -> Unit,
+    onRecentlyClosedTabs: () -> Unit,
     onDownloads: () -> Unit,
     onBookmarks: () -> Unit,
     onFindOnPage: () -> Unit,
@@ -76,6 +77,8 @@ fun QuickToolsSheet(
     onTranslate: () -> Unit,
     onReadingMode: () -> Unit,
     onShare: () -> Unit,
+    onInspectPage: () -> Unit,
+    onViewSource: () -> Unit,
     onCustomizeToolbar: () -> Unit
 ) {
     if (!visible) return
@@ -183,6 +186,18 @@ fun QuickToolsSheet(
                             triggerTapHaptic()
                             onDismiss()
                             onHistory()
+                        }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                    // Recent Tabs
+                    VerticalToolRow(
+                        icon = Icons.Rounded.History,
+                        title = "Recently Closed Tabs",
+                        onClick = {
+                            triggerTapHaptic()
+                            onDismiss()
+                            onRecentlyClosedTabs()
                         }
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
@@ -311,6 +326,30 @@ fun QuickToolsSheet(
                         }
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                    if (settings.isWebInspectorEnabled) {
+                        VerticalToolRow(
+                            icon = Icons.Rounded.Info,
+                            title = "Inspect Page",
+                            onClick = {
+                                triggerTapHaptic()
+                                onDismiss()
+                                onInspectPage()
+                            }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                        VerticalToolRow(
+                            icon = Icons.Rounded.Info,
+                            title = "View Source",
+                            onClick = {
+                                triggerTapHaptic()
+                                onDismiss()
+                                onViewSource()
+                            }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    }
 
                     // Customise Toolbar
                     VerticalToolRow(

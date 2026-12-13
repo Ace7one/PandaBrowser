@@ -28,6 +28,9 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.HistoryToggleOff
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
@@ -435,5 +438,8 @@ private fun getToolbarIcon(action: ToolbarAction): ImageVector {
         ToolbarAction.TABS -> Icons.Rounded.Tab
         ToolbarAction.QUICK_TOOLS -> Icons.Rounded.MoreVert
         ToolbarAction.NEW_TAB -> Icons.Rounded.Add
+        ToolbarAction.RECENT_TABS -> Icons.Rounded.HistoryToggleOff
+        ToolbarAction.INSPECT_PAGE -> Icons.Rounded.BugReport
+        ToolbarAction.VIEW_SOURCE -> Icons.Rounded.Code
     }
 }

@@ -1671,6 +1671,87 @@ fun SettingsSheet(
             if (showAbout) {
                 Spacer(modifier = Modifier.height(20.dp))
 
+                // Developer Tools Section
+                Text(
+                    text = "Developer Tools",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Enable Web Inspector",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Exposes 'Inspect Page' & 'View Source' in menus and quick tools.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.isWebInspectorEnabled,
+                                onCheckedChange = {
+                                    triggerTapHaptic()
+                                    settings.isWebInspectorEnabled = it
+                                }
+                            )
+                        }
+
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "USB Remote Debugging",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Allows chrome://inspect on desktop PC via USB ADB.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.isUsbDebuggingEnabled,
+                                onCheckedChange = { enabled ->
+                                    triggerTapHaptic()
+                                    settings.isUsbDebuggingEnabled = enabled
+                                    try {
+                                        android.webkit.WebView.setWebContentsDebuggingEnabled(enabled)
+                                    } catch (_: Throwable) {}
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
                 // 7th Major Section: About
                 Text(
                     text = "About",
@@ -1899,6 +1980,10 @@ fun SettingsSheet(
             onDismiss()
             onHistory()
         },
+        onRecentlyClosedTabs = {
+            isQuickToolsOpen = false
+            onDismiss()
+        },
         onDownloads = {
             isQuickToolsOpen = false
             onDismiss()
@@ -1934,6 +2019,14 @@ fun SettingsSheet(
             isQuickToolsOpen = false
             onDismiss()
             onShare()
+        },
+        onInspectPage = {
+            isQuickToolsOpen = false
+            onDismiss()
+        },
+        onViewSource = {
+            isQuickToolsOpen = false
+            onDismiss()
         },
         onCustomizeToolbar = {
             isQuickToolsOpen = false

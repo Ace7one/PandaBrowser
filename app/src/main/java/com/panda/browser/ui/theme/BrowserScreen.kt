@@ -91,6 +91,8 @@ import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lock
@@ -116,8 +118,20 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.ui.draw.clipToBounds
+import android.webkit.PermissionRequest
+import android.webkit.GeolocationPermissions
+import com.panda.browser.data.PandaFlagsManager
+import com.panda.browser.util.PandaBlobDownloader
+import com.panda.browser.util.PandaParallelDownloader
+import android.content.pm.PackageManager
+import android.Manifest
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -214,6 +228,51 @@ fun BrowserScreen(
     var isCustomiseToolbarOpen by remember { mutableStateOf(false) }
     var isTabSettingsOpen by remember { mutableStateOf(false) }
     var isQuickToolsOpen by remember { mutableStateOf(false) }
+    var isRecentlyClosedTabsOpen by remember { mutableStateOf(false) }
+    var isViewSourceOpen by remember { mutableStateOf(false) }
+    var viewSourceHtml by remember { mutableStateOf("") }
+
+    // Download Toast state
+    var activeDownloadToastEvent by remember { mutableStateOf<com.panda.browser.util.DownloadToastEvent?>(null) }
+    LaunchedEffect(Unit) {
+        com.panda.browser.util.DownloadToastManager.events.collect { event ->
+            activeDownloadToastEvent = event
+            delay(3500)
+            if (activeDownloadToastEvent == event) {
+                activeDownloadToastEvent = null
+            }
+        }
+    }
+
+    // WebRTC & Geolocation permission prompts
+    var pendingWebPermissionRequest by remember { mutableStateOf<PermissionRequest?>(null) }
+    var activeGrantedWebReq by remember { mutableStateOf<PermissionRequest?>(null) }
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val req = activeGrantedWebReq
+        if (req != null) {
+            val allGranted = results.values.all { it }
+            if (allGranted) {
+                try { req.grant(req.resources) } catch (_: Exception) {}
+            } else {
+                try { req.deny() } catch (_: Exception) {}
+            }
+            activeGrantedWebReq = null
+        }
+    }
+
+    var pendingGeoLocationCallback by remember { mutableStateOf<Pair<String, GeolocationPermissions.Callback>?>(null) }
+    var activeGrantedGeoCallback by remember { mutableStateOf<Pair<String, GeolocationPermissions.Callback>?>(null) }
+    val geoPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        val pair = activeGrantedGeoCallback
+        if (pair != null) {
+            try { pair.second.invoke(pair.first, isGranted, isGranted) } catch (_: Exception) {}
+            activeGrantedGeoCallback = null
+        }
+    }
 
     // 3-state floating bottom toolbar: VISIBLE, SCROLL_SHRUNK, MANUALLY_HIDDEN
     var toolbarState by remember { mutableStateOf(ToolbarState.VISIBLE) }
@@ -419,23 +478,62 @@ fun BrowserScreen(
         contentLength: Long,
         customName: String? = null
     ) {
+        if (url.startsWith("data:")) {
+            PandaBlobDownloader.processDataUri(context, dbHelper, url, customName)
+            return
+        }
+        if (url.startsWith("blob:")) {
+            val nameToUse = customName ?: "blob_download_${System.currentTimeMillis()}"
+            val webView = tabManager.getActiveWebView()
+            if (webView != null) {
+                webView.evaluateJavascript(
+                    "window.__pandaFetchBlob && window.__pandaFetchBlob('$url', '$nameToUse', '$mimetype');",
+                    null
+                )
+            }
+            return
+        }
+
         try {
             val fileName = customName ?: URLUtil.guessFileName(url, contentDisposition, mimetype)
             val downloadSettings = browserSettings.downloadSettings
             val isParallelDownload = downloadSettings.parallelDownloading
+
+            if (isParallelDownload && (url.startsWith("http://") || url.startsWith("https://"))) {
+                val dbRecordId = System.currentTimeMillis()
+                val targetPath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath + "/" + fileName
+                dbHelper.addDownload(
+                    downloadId = -dbRecordId,
+                    fileName = fileName,
+                    url = url,
+                    filePath = targetPath,
+                    fileSize = contentLength.coerceAtLeast(0L),
+                    status = "Downloading (Parallel)"
+                )
+                val threads = when (PandaFlagsManager.getFlagValue(context, "flag_parallel_download_threads")) {
+                    "8 Threads" -> 8
+                    "16 Threads" -> 16
+                    else -> 4
+                }
+                PandaParallelDownloader.startParallelDownload(
+                    context = context,
+                    dbHelper = dbHelper,
+                    dbRecordId = dbRecordId,
+                    urlStr = url,
+                    fileName = fileName,
+                    userAgent = userAgent,
+                    numThreads = threads
+                )
+                return
+            }
+
             val request = DownloadManager.Request(Uri.parse(url)).apply {
-                if (mimetype.isNotBlank()) {
-                    setMimeType(mimetype)
-                }
-                if (userAgent.isNotBlank()) {
-                    addRequestHeader("User-Agent", userAgent)
-                }
+                if (mimetype.isNotBlank()) setMimeType(mimetype)
+                if (userAgent.isNotBlank()) addRequestHeader("User-Agent", userAgent)
                 val cookies = android.webkit.CookieManager.getInstance().getCookie(url)
-                if (!cookies.isNullOrBlank()) {
-                    addRequestHeader("Cookie", cookies)
-                }
+                if (!cookies.isNullOrBlank()) addRequestHeader("Cookie", cookies)
                 addRequestHeader("Referer", url)
-                setDescription(if (isParallelDownload) "Parallel downloading $fileName" else "Downloading $fileName")
+                setDescription("Downloading $fileName")
                 setTitle(fileName)
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
                 setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
@@ -456,13 +554,12 @@ fun BrowserScreen(
                 url = url,
                 filePath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath + "/" + fileName,
                 fileSize = contentLength.coerceAtLeast(0L),
-                status = if (isParallelDownload) "Downloading (Parallel)" else "Downloading"
+                status = "Downloading"
             )
-            // Bottom snackbar suppressed: routed through DownloadForegroundService with status bar & dynamic pill notification
+            com.panda.browser.util.DownloadToastManager.post(com.panda.browser.util.DownloadToastEvent.Started(fileName))
         } catch (e: Exception) {
-            coroutineScope.launch {
-                snackbarHostState.showSnackbar("Failed to start download: ${e.message}", duration = SnackbarDuration.Short)
-            }
+            val fileName = customName ?: "download"
+            com.panda.browser.util.DownloadToastManager.post(com.panda.browser.util.DownloadToastEvent.Failed(fileName, e.message))
         }
     }
 
@@ -481,7 +578,9 @@ fun BrowserScreen(
                                 val statusCol = it.getColumnIndex(DownloadManager.COLUMN_STATUS)
                                 val status = if (statusCol >= 0) it.getInt(statusCol) else 0
                                 if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                                    // Trigger user-configured haptic feedback on download completion
+                                    val titleCol = it.getColumnIndex(DownloadManager.COLUMN_TITLE)
+                                    val title = if (titleCol >= 0) it.getString(titleCol) else "File"
+                                    com.panda.browser.util.DownloadToastManager.post(com.panda.browser.util.DownloadToastEvent.Completed(title))
                                     triggerSuccessHaptic()
 
                                     // Automatically open file if setting is enabled
@@ -713,6 +812,15 @@ fun BrowserScreen(
         }
     }
 
+    val window = (context as? Activity)?.window
+    if (window != null) {
+        val isDark = androidx.compose.foundation.isSystemInDarkTheme() || browserSettings.themeMode == "DARK"
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !isDark
+            isAppearanceLightNavigationBars = !isDark
+        }
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
@@ -750,7 +858,15 @@ fun BrowserScreen(
             }
 
             if (activeTab != null) {
-                if (activeTab.url == "panda://home") {
+                if (activeTab.url == "panda://flags") {
+                    key(activeTab.id) {
+                        PandaFlagsScreen(
+                            onNavigateBack = {
+                                tabManager.closeTab(activeTab.id, dbHelper = dbHelper)
+                            }
+                        )
+                    }
+                } else if (activeTab.url == "panda://home") {
                     key(activeTab.id) {
                         PandaHomeScreen(
                             browserSettings = browserSettings,
@@ -1443,6 +1559,50 @@ fun BrowserScreen(
                                         Icon(Icons.Rounded.Add, contentDescription = "New Tab")
                                     }
                                 }
+                                ToolbarAction.RECENT_TABS -> {
+                                    BouncyIconButton(onClick = {
+                                        triggerTapHaptic()
+                                        isRecentlyClosedTabsOpen = true
+                                    }) {
+                                        Icon(imageVector = Icons.Rounded.History, contentDescription = "Recent Tabs")
+                                    }
+                                }
+                                ToolbarAction.INSPECT_PAGE -> {
+                                    BouncyIconButton(onClick = {
+                                        triggerTapHaptic()
+                                        val webView = tabManager.getActiveWebView()
+                                        if (webView != null) {
+                                            try {
+                                                val assetJs = context.assets.open("eruda.min.js").bufferedReader().use { it.readText() }
+                                                webView.evaluateJavascript(assetJs, null)
+                                            } catch (_: Exception) {
+                                                webView.evaluateJavascript("if(window.eruda){eruda.show();}else{var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/eruda';s.onload=function(){eruda.init();eruda.show();};document.head.appendChild(s);}", null)
+                                            }
+                                        }
+                                    }) {
+                                        Icon(imageVector = Icons.Rounded.Info, contentDescription = "Inspect Page")
+                                    }
+                                }
+                                ToolbarAction.VIEW_SOURCE -> {
+                                    BouncyIconButton(onClick = {
+                                        triggerTapHaptic()
+                                        val webView = tabManager.getActiveWebView()
+                                        if (webView != null) {
+                                            webView.evaluateJavascript("document.documentElement.outerHTML") { html ->
+                                                val unescaped = html?.removeSurrounding("\"")
+                                                    ?.replace("\\u003C", "<")
+                                                    ?.replace("\\u003E", ">")
+                                                    ?.replace("\\n", "\n")
+                                                    ?.replace("\\\"", "\"")
+                                                    ?.replace("\\\\", "\\") ?: ""
+                                                viewSourceHtml = unescaped
+                                                isViewSourceOpen = true
+                                            }
+                                        }
+                                    }) {
+                                        Icon(imageVector = Icons.Rounded.Info, contentDescription = "View Source")
+                                    }
+                                }
                             }
                         }
                     }
@@ -2003,6 +2163,50 @@ fun BrowserScreen(
                                             Icon(Icons.Rounded.Add, contentDescription = "New Tab")
                                         }
                                     }
+                                    ToolbarAction.RECENT_TABS -> {
+                                        BouncyIconButton(onClick = {
+                                            triggerTapHaptic()
+                                            isRecentlyClosedTabsOpen = true
+                                        }) {
+                                            Icon(imageVector = Icons.Rounded.History, contentDescription = "Recent Tabs")
+                                        }
+                                    }
+                                    ToolbarAction.INSPECT_PAGE -> {
+                                        BouncyIconButton(onClick = {
+                                            triggerTapHaptic()
+                                            val webView = tabManager.getActiveWebView()
+                                            if (webView != null) {
+                                                try {
+                                                    val assetJs = context.assets.open("eruda.min.js").bufferedReader().use { it.readText() }
+                                                    webView.evaluateJavascript(assetJs, null)
+                                                } catch (_: Exception) {
+                                                    webView.evaluateJavascript("if(window.eruda){eruda.show();}else{var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/eruda';s.onload=function(){eruda.init();eruda.show();};document.head.appendChild(s);}", null)
+                                                }
+                                            }
+                                        }) {
+                                            Icon(imageVector = Icons.Rounded.Info, contentDescription = "Inspect Page")
+                                        }
+                                    }
+                                    ToolbarAction.VIEW_SOURCE -> {
+                                        BouncyIconButton(onClick = {
+                                            triggerTapHaptic()
+                                            val webView = tabManager.getActiveWebView()
+                                            if (webView != null) {
+                                                webView.evaluateJavascript("document.documentElement.outerHTML") { html ->
+                                                    val unescaped = html?.removeSurrounding("\"")
+                                                        ?.replace("\\u003C", "<")
+                                                        ?.replace("\\u003E", ">")
+                                                        ?.replace("\\n", "\n")
+                                                        ?.replace("\\\"", "\"")
+                                                        ?.replace("\\\\", "\\") ?: ""
+                                                    viewSourceHtml = unescaped
+                                                    isViewSourceOpen = true
+                                                }
+                                            }
+                                        }) {
+                                            Icon(imageVector = Icons.Rounded.Info, contentDescription = "View Source")
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -2195,6 +2399,7 @@ fun BrowserScreen(
                 archivedTabs = tabManager.archivedTabs,
                 activeTabId = tabManager.activeTabId,
                 settings = browserSettings,
+                onOpenRecentlyClosedTabs = { isRecentlyClosedTabsOpen = true },
                 onSelectTab = { tabId ->
                     triggerTapHaptic()
                     tabManager.selectTab(tabId)
@@ -2420,6 +2625,10 @@ fun BrowserScreen(
                         isHistoryOpen = true
                         isQuickToolsOpen = false
                     },
+                    onRecentlyClosedTabs = {
+                        isRecentlyClosedTabsOpen = true
+                        isQuickToolsOpen = false
+                    },
                     onDownloads = {
                         isDownloadsOpen = true
                         isQuickToolsOpen = false
@@ -2451,9 +2660,66 @@ fun BrowserScreen(
                         shareCurrentPage()
                         isQuickToolsOpen = false
                     },
+                    onInspectPage = {
+                        val webView = tabManager.getActiveWebView()
+                        if (webView != null) {
+                            try {
+                                val assetJs = context.assets.open("eruda.min.js").bufferedReader().use { it.readText() }
+                                webView.evaluateJavascript(assetJs, null)
+                            } catch (_: Exception) {
+                                webView.evaluateJavascript("if(window.eruda){eruda.show();}else{var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/eruda';s.onload=function(){eruda.init();eruda.show();};document.head.appendChild(s);}", null)
+                            }
+                        }
+                        isQuickToolsOpen = false
+                    },
+                    onViewSource = {
+                        val webView = tabManager.getActiveWebView()
+                        if (webView != null) {
+                            webView.evaluateJavascript("document.documentElement.outerHTML") { html ->
+                                val unescaped = html?.removeSurrounding("\"")
+                                    ?.replace("\\u003C", "<")
+                                    ?.replace("\\u003E", ">")
+                                    ?.replace("\\n", "\n")
+                                    ?.replace("\\\"", "\"")
+                                    ?.replace("\\\\", "\\") ?: ""
+                                viewSourceHtml = unescaped
+                                isViewSourceOpen = true
+                            }
+                        }
+                        isQuickToolsOpen = false
+                    },
                     onCustomizeToolbar = {
                         isCustomiseToolbarOpen = true
                         isQuickToolsOpen = false
+                    }
+                )
+            }
+
+            if (isRecentlyClosedTabsOpen) {
+                RecentlyClosedTabsSheet(
+                    visible = isRecentlyClosedTabsOpen,
+                    dbHelper = dbHelper,
+                    onRestoreTab = { url ->
+                        tabManager.createTab(url = url, select = true)
+                    },
+                    onRestoreBatch = { urls ->
+                        urls.forEach { tabManager.createTab(url = it, select = false) }
+                    },
+                    onOpenFullHistory = {
+                        isHistoryOpen = true
+                    },
+                    onDismiss = {
+                        isRecentlyClosedTabsOpen = false
+                    }
+                )
+            }
+
+            if (isViewSourceOpen) {
+                ViewSourceSheet(
+                    visible = isViewSourceOpen,
+                    htmlSource = viewSourceHtml,
+                    onDismiss = {
+                        isViewSourceOpen = false
                     }
                 )
             }
@@ -2968,6 +3234,196 @@ fun BrowserScreen(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+            }
+
+            // Top-Anchored Material You Download Toast floating capsule
+            AnimatedVisibility(
+                visible = activeDownloadToastEvent != null,
+                enter = fadeIn() + slideInVertically(initialOffsetY = { -it }),
+                exit = fadeOut() + slideOutVertically(targetOffsetY = { -it }),
+                modifier = Modifier
+                    .statusBarsPadding()
+                    .padding(top = 8.dp, start = 16.dp, end = 16.dp)
+                    .zIndex(100f)
+                    .align(Alignment.TopCenter)
+            ) {
+                activeDownloadToastEvent?.let { event ->
+                    Surface(
+                        shape = RoundedCornerShape(28.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 6.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                val icon = when (event) {
+                                    is com.panda.browser.util.DownloadToastEvent.Started -> Icons.Rounded.Download
+                                    is com.panda.browser.util.DownloadToastEvent.Completed -> Icons.Rounded.CheckCircle
+                                    is com.panda.browser.util.DownloadToastEvent.Failed -> Icons.Rounded.Error
+                                }
+                                val iconTint = when (event) {
+                                    is com.panda.browser.util.DownloadToastEvent.Started -> MaterialTheme.colorScheme.primary
+                                    is com.panda.browser.util.DownloadToastEvent.Completed -> MaterialTheme.colorScheme.primary
+                                    is com.panda.browser.util.DownloadToastEvent.Failed -> MaterialTheme.colorScheme.error
+                                }
+                                val title = when (event) {
+                                    is com.panda.browser.util.DownloadToastEvent.Started -> "Download Started"
+                                    is com.panda.browser.util.DownloadToastEvent.Completed -> "Download Completed"
+                                    is com.panda.browser.util.DownloadToastEvent.Failed -> "Download Failed"
+                                }
+                                val fileName = when (event) {
+                                    is com.panda.browser.util.DownloadToastEvent.Started -> event.fileName
+                                    is com.panda.browser.util.DownloadToastEvent.Completed -> event.fileName
+                                    is com.panda.browser.util.DownloadToastEvent.Failed -> event.fileName
+                                }
+
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = iconTint,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = fileName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            FilledTonalButton(
+                                onClick = {
+                                    activeDownloadToastEvent = null
+                                    isDownloadsOpen = true
+                                },
+                                shape = RoundedCornerShape(18.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                            ) {
+                                Text("View", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // WebRTC Camera & Microphone Permission Prompt Dialog
+            if (pendingWebPermissionRequest != null) {
+                val req = pendingWebPermissionRequest!!
+                val originStr = req.origin?.toString() ?: "Website"
+                val requestedRes = req.resources ?: arrayOf()
+                val isCam = requestedRes.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                val isMic = requestedRes.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                val hwStr = when {
+                    isCam && isMic -> "Camera and Microphone"
+                    isCam -> "Camera"
+                    isMic -> "Microphone"
+                    else -> "Media hardware"
+                }
+
+                AlertDialog(
+                    onDismissRequest = {
+                        try { req.deny() } catch (_: Exception) {}
+                        pendingWebPermissionRequest = null
+                    },
+                    title = { Text("Allow $hwStr access?", fontWeight = FontWeight.Bold) },
+                    text = { Text("$originStr requests permission to access your $hwStr.") },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                val reqToProcess = req
+                                pendingWebPermissionRequest = null
+                                val needed = mutableListOf<String>()
+                                if (isCam && ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                                    needed.add(Manifest.permission.CAMERA)
+                                }
+                                if (isMic && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                    needed.add(Manifest.permission.RECORD_AUDIO)
+                                }
+                                if (needed.isNotEmpty()) {
+                                    activeGrantedWebReq = reqToProcess
+                                    mediaPermissionLauncher.launch(needed.toTypedArray())
+                                } else {
+                                    try { reqToProcess.grant(reqToProcess.resources) } catch (_: Exception) {}
+                                }
+                            },
+                            shape = RoundedCornerShape(20.dp)
+                        ) {
+                            Text("Allow")
+                        }
+                    },
+                    dismissButton = {
+                        OutlinedButton(
+                            onClick = {
+                                try { req.deny() } catch (_: Exception) {}
+                                pendingWebPermissionRequest = null
+                            },
+                            shape = RoundedCornerShape(20.dp)
+                        ) {
+                            Text("Deny")
+                        }
+                    },
+                    shape = RoundedCornerShape(24.dp)
+                )
+            }
+
+            // Geolocation Permission Prompt Dialog
+            if (pendingGeoLocationCallback != null) {
+                val (originStr, callback) = pendingGeoLocationCallback!!
+                AlertDialog(
+                    onDismissRequest = {
+                        try { callback.invoke(originStr, false, false) } catch (_: Exception) {}
+                        pendingGeoLocationCallback = null
+                    },
+                    title = { Text("Allow Location access?", fontWeight = FontWeight.Bold) },
+                    text = { Text("$originStr requests access to your device location.") },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                val pair = originStr to callback
+                                pendingGeoLocationCallback = null
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                                    activeGrantedGeoCallback = pair
+                                    geoPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                                } else {
+                                    try { callback.invoke(originStr, true, true) } catch (_: Exception) {}
+                                }
+                            },
+                            shape = RoundedCornerShape(20.dp)
+                        ) {
+                            Text("Allow")
+                        }
+                    },
+                    dismissButton = {
+                        OutlinedButton(
+                            onClick = {
+                                try { callback.invoke(originStr, false, false) } catch (_: Exception) {}
+                                pendingGeoLocationCallback = null
+                            },
+                            shape = RoundedCornerShape(20.dp)
+                        ) {
+                            Text("Deny")
+                        }
+                    },
+                    shape = RoundedCornerShape(24.dp)
+                )
             }
         }
     }
