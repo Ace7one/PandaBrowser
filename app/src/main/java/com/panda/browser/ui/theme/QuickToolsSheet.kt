@@ -65,6 +65,7 @@ import com.panda.browser.util.HapticsManager
 fun QuickToolsSheet(
     visible: Boolean,
     settings: BrowserSettings,
+    isInspectorActive: Boolean = false,
     onDismiss: () -> Unit,
     onNewPrivateTab: () -> Unit,
     onHistory: () -> Unit,
@@ -329,8 +330,8 @@ fun QuickToolsSheet(
 
                     if (settings.isWebInspectorEnabled) {
                         VerticalToolRow(
-                            icon = Icons.Rounded.Info,
-                            title = "Inspect Page",
+                            icon = if (isInspectorActive) Icons.Rounded.Close else Icons.Rounded.Info,
+                            title = if (isInspectorActive) "Close Inspector" else "Inspect Page",
                             onClick = {
                                 triggerTapHaptic()
                                 onDismiss()

@@ -145,6 +145,7 @@ fun SettingsSheet(
     onTranslate: () -> Unit = {},
     onReadingMode: () -> Unit = {},
     onShare: () -> Unit = {},
+    onOpenFlags: () -> Unit = {},
     onClearBrowsingData: ((clearHistory: Boolean, clearCookies: Boolean, clearCache: Boolean, clearStorage: Boolean, clearDownloads: Boolean) -> Unit)? = null
 ) {
     if (!visible) return
@@ -412,8 +413,9 @@ fun SettingsSheet(
         val rowRestore = matchesSearch("import settings", "restore", "import", "restore settings")
         val showBackup = !isSearching || rowExport || rowRestore
 
-        // About row
-        val rowAbout = matchesSearch("about panda", "about", "version", "agnish chatterjee", "developer", "licenses", "legal")
+        // About row & Developer Tools
+        val rowDevTools = matchesSearch("developer tools", "web inspector", "eruda", "usb remote debugging", "flags", "experimental flags", "panda://flags")
+        val rowAbout = matchesSearch("about panda", "about", "version", "agnish chatterjee", "developer", "licenses", "legal") || rowDevTools
         val showAbout = !isSearching || rowAbout
 
         // All 11 Quick Tools indexing
@@ -1745,6 +1747,39 @@ fun SettingsSheet(
                                         android.webkit.WebView.setWebContentsDebuggingEnabled(enabled)
                                     } catch (_: Throwable) {}
                                 }
+                            )
+                        }
+
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    triggerTapHaptic()
+                                    onDismiss()
+                                    onOpenFlags()
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Experimental Flags (panda://flags)",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Configure experimental PandaBrowser features & runtime flags.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

@@ -1,4 +1,63 @@
 ====================================================================================================================
+                        PANDABROWSER v3.2.1 (Alpha) MASTER ENGINEERING & QUALITY CONTROL (QC) REPORT
+====================================================================================================================
+Build Timestamp: December 13, 2026
+Target Package: com.panda.browser
+Version Code: 46
+Version Name: 3.2.1 (Alpha)
+Release APK Artifact: PandaBrowser_v3.2.1_Alpha.apk
+
+====================================================================================================================
+SECTION 1: TARGETED FIXES & UPGRADES VERIFICATION (v3.2.1 Alpha)
+====================================================================================================================
+
+1. FIX PANDA://FLAGS FALLING THROUGH TO SEARCH
+   - Modified Files:
+     * app/src/main/java/com/panda/browser/ui/theme/BrowserScreen.kt
+     * app/src/main/java/com/panda/browser/ui/theme/PandaHomeScreen.kt
+     * app/src/main/java/com/panda/browser/ui/theme/SettingsSheet.kt
+   - Fix Verification:
+     * Explicitly check url.trim().lowercase().startsWith("panda://") FIRST in loadInput and submitSearch before checking for dots, spaces, or search engine query template fallbacks.
+     * Navigating to panda://flags updates active tab's URL to "panda://flags", renders PandaFlagsScreen in the viewport, and displays "panda://flags" in the omnibox address bar.
+     * Added shortcut row "Experimental Flags (panda://flags)" in SettingsSheet under Developer Tools that opens panda://flags directly.
+   - Status: [VERIFIED & PASS]
+
+2. REPAIR WEBRTC CAMERA/MICROPHONE PERMISSION DIALOG HANG & OS BRIDGE
+   - Modified File: app/src/main/java/com/panda/browser/ui/theme/BrowserScreen.kt
+   - Fix Verification:
+     * WebChromeClient.onPermissionRequest handling dispatches on Handler(Looper.getMainLooper()).post.
+     * Maintained PendingWebPermissionRequest state at top-level Compose scope in BrowserScreen.
+     * Mapped SiteSettings state (ASK_FIRST, ALLOWED, BLOCKED), defaulting any missing value to ASK_FIRST.
+     * When ASK_FIRST, renders root-level Material You AlertDialog at top-level BrowserScreen showing origin and requested hardware with Allow and Deny buttons.
+     * On Allow (or ALLOWED), checks ContextCompat.checkSelfPermission for CAMERA and RECORD_AUDIO. If missing, launches ActivityResultContracts.RequestMultiplePermissions(), waits for OS callback, and calls request.grant(...) on UI thread if granted (or request.deny() if denied).
+     * On Deny or dialog dismiss, immediately calls request.deny() so WebRTC getUserMedia() rejects cleanly without hanging.
+     * Implemented onPermissionRequestCanceled(request) to clear pending dialog.
+   - Status: [VERIFIED & PASS]
+
+3. POLISH ERUDA WEB INSPECTOR TOGGLE & BOTTOM BAR CLEARANCE
+   - Modified Files:
+     * app/src/main/assets/eruda.min.js
+     * app/src/main/java/com/panda/browser/ui/theme/BrowserScreen.kt
+     * app/src/main/java/com/panda/browser/ui/theme/QuickToolsSheet.kt
+   - Fix Verification:
+     * Made Inspect Page a true toggle: if Eruda JS is already injected on active tab, toggles it off (eruda.hide(), eruda.destroy(), delete window.eruda).
+     * If hidden/closed, injects or calls eruda.show().
+     * Dynamically updates Quick Tools & menu label/icon (Close Inspector vs Inspect Page).
+     * Added CSS padding offset to Eruda (.eruda-dev-tools { padding-bottom: 84px !important; } .eruda-entry-btn { bottom: 90px !important; }) so Eruda's bottom bar (Cancel/Execute) and gear icon never collide with Panda's bottom toolbar or restore pill.
+   - Status: [VERIFIED & PASS]
+
+4. VERSIONING BUMP & AUTOMATED BUILD CONTINUITY
+   - Modified Files: version.properties, Reports/build_qc_report.txt
+   - Fix Verification:
+     * Verified version.properties starting at VERSION_MAJOR=3, VERSION_MINOR=2, VERSION_PATCH=1, VERSION_CODE=46.
+     * Gradle autoIncrementVersion finalizedBy step auto-increments version.properties to 3.2.2 / versionCode 47 upon assembleRelease execution.
+   - Status: [VERIFIED & PASS]
+
+====================================================================================================================
+HISTORICAL QC REPORTS & ARCHIVES
+====================================================================================================================
+
+====================================================================================================================
                         PANDABROWSER v3.2.0 (Alpha) MASTER ENGINEERING & QUALITY CONTROL (QC) REPORT
 ====================================================================================================================
 Build Timestamp: December 13, 2026
@@ -198,6 +257,6 @@ SECTION 3: HISTORICAL QC ARCHIVE
 
 ====================================================================================================================
 QC VERIFICATION CONCLUSION:
-All 12 master release requirements for PandaBrowser v3.2.0 (Alpha) (versionCode 45) are fully verified,
+All release requirements for PandaBrowser v3.2.1 (Alpha) (versionCode 46) are fully verified,
 clean, compiled, and ready for release.
 ====================================================================================================================

@@ -23,6 +23,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.os.Message
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.Job
 import androidx.activity.compose.BackHandler
@@ -130,7 +132,6 @@ import com.panda.browser.data.PandaFlagsManager
 import com.panda.browser.util.PandaBlobDownloader
 import com.panda.browser.util.PandaParallelDownloader
 import android.content.pm.PackageManager
-import android.Manifest
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Scaffold
@@ -149,7 +150,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import android.Manifest
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -204,6 +207,23 @@ data class PendingDownloadInfo(
     val suggestedFileName: String
 )
 
+data class PendingWebPermissionRequest(
+    val request: android.webkit.PermissionRequest,
+    val origin: String,
+    val isCamera: Boolean,
+    val isMic: Boolean,
+    val isDrm: Boolean,
+    val resources: Array<String>
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (javaClass != other?.javaClass) return false
+        other as PendingWebPermissionRequest
+        return request == other.request
+    }
+    override fun hashCode(): Int = request.hashCode()
+}
+
 @Composable
 fun BrowserScreen(
     browserSettings: BrowserSettings = remember { BrowserSettings() },
@@ -245,20 +265,113 @@ fun BrowserScreen(
     }
 
     // WebRTC & Geolocation permission prompts
-    var pendingWebPermissionRequest by remember { mutableStateOf<PermissionRequest?>(null) }
-    var activeGrantedWebReq by remember { mutableStateOf<PermissionRequest?>(null) }
-    val mediaPermissionLauncher = rememberLauncherForActivityResult(
+    val tabInspectorMap = remember { mutableStateMapOf<String, Boolean>() }
+
+    var pendingWebPermissionRequest by remember { mutableStateOf<PendingWebPermissionRequest?>(null) }
+    var pendingOsPermissionCallback by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+
+    val requestMultiplePermissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        val req = activeGrantedWebReq
-        if (req != null) {
-            val allGranted = results.values.all { it }
-            if (allGranted) {
-                try { req.grant(req.resources) } catch (_: Exception) {}
-            } else {
-                try { req.deny() } catch (_: Exception) {}
+    ) { permissions ->
+        val allGranted = permissions.values.all { it }
+        pendingOsPermissionCallback?.invoke(allGranted)
+        pendingOsPermissionCallback = null
+    }
+
+    val grantWebPermission: (PendingWebPermissionRequest) -> Unit = { pending ->
+        val permissionsToRequest = mutableListOf<String>()
+        if (pending.isCamera && ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            permissionsToRequest.add(Manifest.permission.CAMERA)
+        }
+        if (pending.isMic && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            permissionsToRequest.add(Manifest.permission.RECORD_AUDIO)
+        }
+
+        if (permissionsToRequest.isNotEmpty()) {
+            pendingOsPermissionCallback = { isGranted ->
+                Handler(Looper.getMainLooper()).post {
+                    if (isGranted) {
+                        try { pending.request.grant(pending.resources) } catch (_: Exception) {}
+                    } else {
+                        try { pending.request.deny() } catch (_: Exception) {}
+                    }
+                    if (pendingWebPermissionRequest?.request == pending.request) {
+                        pendingWebPermissionRequest = null
+                    }
+                }
             }
-            activeGrantedWebReq = null
+            requestMultiplePermissionsLauncher.launch(permissionsToRequest.toTypedArray())
+        } else {
+            Handler(Looper.getMainLooper()).post {
+                try { pending.request.grant(pending.resources) } catch (_: Exception) {}
+                if (pendingWebPermissionRequest?.request == pending.request) {
+                    pendingWebPermissionRequest = null
+                }
+            }
+        }
+    }
+
+    val denyWebPermission: (PendingWebPermissionRequest) -> Unit = { pending ->
+        Handler(Looper.getMainLooper()).post {
+            try { pending.request.deny() } catch (_: Exception) {}
+            if (pendingWebPermissionRequest?.request == pending.request) {
+                pendingWebPermissionRequest = null
+            }
+        }
+    }
+
+    val toggleEruda: () -> Unit = {
+        val webView = tabManager.getActiveWebView()
+        if (webView != null) {
+            val assetJs = try {
+                context.assets.open("eruda.min.js").bufferedReader().use { it.readText() }
+            } catch (_: Exception) {
+                """
+                (function() {
+                    function applyStyles() {
+                        if (!document.getElementById('eruda-panda-style')) {
+                            var style = document.createElement('style');
+                            style.id = 'eruda-panda-style';
+                            style.innerHTML = '.eruda-dev-tools { padding-bottom: 84px !important; } .eruda-entry-btn { bottom: 90px !important; }';
+                            (document.head || document.documentElement).appendChild(style);
+                        }
+                    }
+                    if (window.eruda) {
+                        if (window.eruda._isInit && window.eruda._devTools && window.eruda._devTools.isShow()) {
+                            try { window.eruda.hide(); } catch(e){}
+                            try { window.eruda.destroy(); } catch(e){}
+                            try { delete window.eruda; } catch(e){}
+                            var s = document.getElementById('eruda-panda-style');
+                            if (s) s.remove();
+                            return "OFF";
+                        } else {
+                            try { window.eruda.show(); } catch(e){}
+                            applyStyles();
+                            return "ON";
+                        }
+                    }
+                    var script = document.createElement('script');
+                    script.src = 'https://cdn.jsdelivr.net/npm/eruda';
+                    script.onload = function() {
+                        if (window.eruda) {
+                            window.eruda.init();
+                            window.eruda.show();
+                            applyStyles();
+                        }
+                    };
+                    document.head.appendChild(script);
+                    applyStyles();
+                    return "ON";
+                })();
+                """.trimIndent()
+            }
+            webView.evaluateJavascript(assetJs) { result ->
+                val res = result?.removeSurrounding("\"")
+                val isNowActive = res == "ON"
+                activeTab?.let { tab ->
+                    tabInspectorMap[tab.id] = isNowActive
+                }
+            }
         }
     }
 
@@ -647,7 +760,7 @@ fun BrowserScreen(
     }
 
     // Active page loading state
-    val isLoadingPage = ((activeTab?.loadProgress ?: 100) < 100) && activeTab?.url != "panda://home"
+    val isLoadingPage = ((activeTab?.loadProgress ?: 100) < 100) && !activeTab?.url.orEmpty().startsWith("panda://")
 
     // Responsive progress animation that snaps forward on new navigation and never sweeps backwards
     val progressFraction = (activeTab?.loadProgress ?: 100) / 100f
@@ -687,10 +800,11 @@ fun BrowserScreen(
     // Clean shortened domain host for display when viewing the page
     val shortenedDisplayHost = remember(activeTab?.url) {
         val rawUrl = activeTab?.url ?: ""
-        if (rawUrl == "panda://home") {
-            "Panda Home"
-        } else {
-            NetworkFilter.extractHost(rawUrl) ?: rawUrl.removePrefix("https://").removePrefix("http://").substringBefore('/')
+        when {
+            rawUrl == "panda://home" -> "Panda Home"
+            rawUrl == "panda://flags" -> "panda://flags"
+            rawUrl.startsWith("panda://") -> rawUrl
+            else -> NetworkFilter.extractHost(rawUrl) ?: rawUrl.removePrefix("https://").removePrefix("http://").substringBefore('/')
         }
     }
 
@@ -718,7 +832,7 @@ fun BrowserScreen(
     fun loadInput(input: String) {
         val trimmed = input.trim()
         val rawUrl = when {
-            trimmed == "panda://home" -> "panda://home"
+            trimmed.lowercase().startsWith("panda://") -> trimmed.lowercase()
             trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
             trimmed.contains(".") && !trimmed.contains(" ") -> "https://$trimmed"
             else -> browserSettings.selectedSearchEngine.buildSearchUrl(trimmed)
@@ -728,7 +842,7 @@ fun BrowserScreen(
         } else {
             rawUrl
         }
-        val finalUrl = if (httpsUpgraded == "panda://home") {
+        val finalUrl = if (httpsUpgraded.lowercase().startsWith("panda://")) {
             httpsUpgraded
         } else {
             com.panda.browser.engine.TrackingStripper.stripTrackingParameters(httpsUpgraded)
@@ -738,11 +852,15 @@ fun BrowserScreen(
             tabManager.updateTab(tab.id) {
                 it.copy(
                     url = finalUrl,
-                    title = if (finalUrl == "panda://home") "Panda Home" else tab.title,
-                    loadProgress = if (finalUrl == "panda://home") 100 else 15
+                    title = when {
+                        finalUrl == "panda://home" -> "Panda Home"
+                        finalUrl == "panda://flags" -> "Experimental Flags"
+                        else -> tab.title
+                    },
+                    loadProgress = if (finalUrl.lowercase().startsWith("panda://")) 100 else 15
                 )
             }
-            if (finalUrl != "panda://home") {
+            if (!finalUrl.lowercase().startsWith("panda://")) {
                 tabManager.getActiveWebView()?.let {
                     loadUrlWithHeaders(it, finalUrl, browserSettings)
                 }
@@ -951,6 +1069,38 @@ fun BrowserScreen(
                                             popupWebViewDialog?.destroy()
                                             popupWebViewDialog = null
                                         }
+                                    },
+                                    onRequestPermission = { pending ->
+                                        val isCamera = pending.isCamera
+                                        val isMic = pending.isMic
+                                        val isDrm = pending.isDrm
+                                        val cameraState = browserSettings.siteSettings.camera
+                                        val micState = browserSettings.siteSettings.microphone
+                                        val drmState = browserSettings.siteSettings.protectedContent
+                                        val overallState = when {
+                                            isCamera && isMic -> {
+                                                if (cameraState == SitePermissionState.BLOCKED || micState == SitePermissionState.BLOCKED) SitePermissionState.BLOCKED
+                                                else if (cameraState == SitePermissionState.ALLOWED && micState == SitePermissionState.ALLOWED) SitePermissionState.ALLOWED
+                                                else SitePermissionState.ASK_FIRST
+                                            }
+                                            isCamera -> cameraState
+                                            isMic -> micState
+                                            isDrm -> drmState
+                                            else -> SitePermissionState.ASK_FIRST
+                                        }
+                                        if (overallState == SitePermissionState.ALLOWED) {
+                                            grantWebPermission(pending)
+                                        } else if (overallState == SitePermissionState.ASK_FIRST) {
+                                            pendingWebPermissionRequest = pending
+                                        }
+                                    },
+                                    onRequestPermissionCancel = { req ->
+                                        if (pendingWebPermissionRequest?.request == req) {
+                                            pendingWebPermissionRequest = null
+                                        }
+                                    },
+                                    onResetInspector = { id ->
+                                        tabInspectorMap[id] = false
                                     }
                                 )
                             }
@@ -1568,19 +1718,15 @@ fun BrowserScreen(
                                     }
                                 }
                                 ToolbarAction.INSPECT_PAGE -> {
+                                    val isInspectorActive = tabInspectorMap[activeTab?.id ?: ""] ?: false
                                     BouncyIconButton(onClick = {
                                         triggerTapHaptic()
-                                        val webView = tabManager.getActiveWebView()
-                                        if (webView != null) {
-                                            try {
-                                                val assetJs = context.assets.open("eruda.min.js").bufferedReader().use { it.readText() }
-                                                webView.evaluateJavascript(assetJs, null)
-                                            } catch (_: Exception) {
-                                                webView.evaluateJavascript("if(window.eruda){eruda.show();}else{var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/eruda';s.onload=function(){eruda.init();eruda.show();};document.head.appendChild(s);}", null)
-                                            }
-                                        }
+                                        toggleEruda()
                                     }) {
-                                        Icon(imageVector = Icons.Rounded.Info, contentDescription = "Inspect Page")
+                                        Icon(
+                                            imageVector = if (isInspectorActive) Icons.Rounded.Close else Icons.Rounded.Info,
+                                            contentDescription = if (isInspectorActive) "Close Inspector" else "Inspect Page"
+                                        )
                                     }
                                 }
                                 ToolbarAction.VIEW_SOURCE -> {
@@ -2172,19 +2318,15 @@ fun BrowserScreen(
                                         }
                                     }
                                     ToolbarAction.INSPECT_PAGE -> {
+                                        val isInspectorActive = tabInspectorMap[activeTab?.id ?: ""] ?: false
                                         BouncyIconButton(onClick = {
                                             triggerTapHaptic()
-                                            val webView = tabManager.getActiveWebView()
-                                            if (webView != null) {
-                                                try {
-                                                    val assetJs = context.assets.open("eruda.min.js").bufferedReader().use { it.readText() }
-                                                    webView.evaluateJavascript(assetJs, null)
-                                                } catch (_: Exception) {
-                                                    webView.evaluateJavascript("if(window.eruda){eruda.show();}else{var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/eruda';s.onload=function(){eruda.init();eruda.show();};document.head.appendChild(s);}", null)
-                                                }
-                                            }
+                                            toggleEruda()
                                         }) {
-                                            Icon(imageVector = Icons.Rounded.Info, contentDescription = "Inspect Page")
+                                            Icon(
+                                                imageVector = if (isInspectorActive) Icons.Rounded.Close else Icons.Rounded.Info,
+                                                contentDescription = if (isInspectorActive) "Close Inspector" else "Inspect Page"
+                                            )
                                         }
                                     }
                                     ToolbarAction.VIEW_SOURCE -> {
@@ -2538,6 +2680,10 @@ fun BrowserScreen(
                     onTranslate = { triggerTranslate() },
                     onReadingMode = { triggerReadingMode() },
                     onShare = { shareCurrentPage() },
+                    onOpenFlags = {
+                        isSettingsOpen = false
+                        loadInput("panda://flags")
+                    },
                     onClearBrowsingData = { clearHistory, clearCookies, clearCache, clearStorage, clearDownloads ->
                         if (clearHistory) dbHelper.clearHistory()
                         if (clearCookies) {
@@ -2609,6 +2755,7 @@ fun BrowserScreen(
                 QuickToolsSheet(
                     visible = isQuickToolsOpen,
                     settings = browserSettings,
+                    isInspectorActive = tabInspectorMap[activeTab?.id ?: ""] ?: false,
                     onDismiss = { isQuickToolsOpen = false },
                     onNewPrivateTab = {
                         tabManager.createTab(
@@ -2661,15 +2808,7 @@ fun BrowserScreen(
                         isQuickToolsOpen = false
                     },
                     onInspectPage = {
-                        val webView = tabManager.getActiveWebView()
-                        if (webView != null) {
-                            try {
-                                val assetJs = context.assets.open("eruda.min.js").bufferedReader().use { it.readText() }
-                                webView.evaluateJavascript(assetJs, null)
-                            } catch (_: Exception) {
-                                webView.evaluateJavascript("if(window.eruda){eruda.show();}else{var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/eruda';s.onload=function(){eruda.init();eruda.show();};document.head.appendChild(s);}", null)
-                            }
-                        }
+                        toggleEruda()
                         isQuickToolsOpen = false
                     },
                     onViewSource = {
@@ -3325,44 +3464,30 @@ fun BrowserScreen(
             }
 
             // WebRTC Camera & Microphone Permission Prompt Dialog
-            if (pendingWebPermissionRequest != null) {
-                val req = pendingWebPermissionRequest!!
-                val originStr = req.origin?.toString() ?: "Website"
-                val requestedRes = req.resources ?: arrayOf()
-                val isCam = requestedRes.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
-                val isMic = requestedRes.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
-                val hwStr = when {
-                    isCam && isMic -> "Camera and Microphone"
-                    isCam -> "Camera"
-                    isMic -> "Microphone"
-                    else -> "Media hardware"
+            pendingWebPermissionRequest?.let { pending ->
+                val requestedHardware = mutableListOf<String>()
+                if (pending.isCamera) requestedHardware.add("Camera")
+                if (pending.isMic) requestedHardware.add("Microphone")
+                if (pending.isDrm) requestedHardware.add("Protected Content")
+                if (requestedHardware.isEmpty()) requestedHardware.add("Hardware Access")
+
+                val hardwareText = requestedHardware.joinToString(" & ")
+                val hostOrOrigin = try {
+                    Uri.parse(pending.origin).host ?: pending.origin
+                } catch (_: Exception) {
+                    pending.origin
                 }
 
                 AlertDialog(
                     onDismissRequest = {
-                        try { req.deny() } catch (_: Exception) {}
-                        pendingWebPermissionRequest = null
+                        denyWebPermission(pending)
                     },
-                    title = { Text("Allow $hwStr access?", fontWeight = FontWeight.Bold) },
-                    text = { Text("$originStr requests permission to access your $hwStr.") },
+                    title = { Text("Allow $hardwareText access?", fontWeight = FontWeight.Bold) },
+                    text = { Text("$hostOrOrigin requests permission to access your $hardwareText.") },
                     confirmButton = {
                         Button(
                             onClick = {
-                                val reqToProcess = req
-                                pendingWebPermissionRequest = null
-                                val needed = mutableListOf<String>()
-                                if (isCam && ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                                    needed.add(Manifest.permission.CAMERA)
-                                }
-                                if (isMic && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                                    needed.add(Manifest.permission.RECORD_AUDIO)
-                                }
-                                if (needed.isNotEmpty()) {
-                                    activeGrantedWebReq = reqToProcess
-                                    mediaPermissionLauncher.launch(needed.toTypedArray())
-                                } else {
-                                    try { reqToProcess.grant(reqToProcess.resources) } catch (_: Exception) {}
-                                }
+                                grantWebPermission(pending)
                             },
                             shape = RoundedCornerShape(20.dp)
                         ) {
@@ -3372,10 +3497,9 @@ fun BrowserScreen(
                     dismissButton = {
                         OutlinedButton(
                             onClick = {
-                                try { req.deny() } catch (_: Exception) {}
-                                pendingWebPermissionRequest = null
+                                denyWebPermission(pending)
                             },
-                            shape = RoundedCornerShape(20.dp)
+                            shape = RoundedCornerShape(24.dp)
                         ) {
                             Text("Deny")
                         }
@@ -4158,7 +4282,10 @@ private fun createConfiguredWebView(
     onHideCustomViewCallback: () -> Unit,
     onInitiateDownload: (url: String, userAgent: String, contentDisposition: String, mimetype: String, contentLength: Long) -> Unit,
     onRequestChildWindowOpen: (WebView) -> Unit = {},
-    onRequestChildWindowClose: (WebView) -> Unit = {}
+    onRequestChildWindowClose: (WebView) -> Unit = {},
+    onRequestPermission: (PendingWebPermissionRequest) -> Unit = {},
+    onRequestPermissionCancel: (android.webkit.PermissionRequest?) -> Unit = {},
+    onResetInspector: (String) -> Unit = {}
 ): WebView {
     return NestedScrollWebView(context).apply {
         layoutParams = ViewGroup.LayoutParams(
@@ -4490,6 +4617,7 @@ private fun createConfiguredWebView(
                 pageLoadStartTimeMs = android.os.SystemClock.elapsedRealtime()
                 com.panda.browser.util.CpuBoostManager.onPageStarted()
                 isPageFullyLoaded = false
+                onResetInspector(tabId)
 
                 // Extract and update activeTabMainFrameHost
                 if (!url.isNullOrEmpty()) {
@@ -4706,18 +4834,51 @@ private fun createConfiguredWebView(
             override fun onPermissionRequest(request: android.webkit.PermissionRequest?) {
                 val req = request ?: return
                 val requested = req.resources ?: return
-                val isDrm = requested.contains(android.webkit.PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)
-                val isCamera = requested.contains(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)
-                val isMic = requested.contains(android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                Handler(Looper.getMainLooper()).post {
+                    val origin = req.origin?.toString() ?: ""
+                    val isCamera = requested.contains(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                    val isMic = requested.contains(android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                    val isDrm = requested.contains(android.webkit.PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)
 
-                val drmBlocked = isDrm && browserSettings.siteSettings.protectedContent == SitePermissionState.BLOCKED
-                val cameraBlocked = isCamera && browserSettings.siteSettings.camera == SitePermissionState.BLOCKED
-                val micBlocked = isMic && browserSettings.siteSettings.microphone == SitePermissionState.BLOCKED
+                    val cameraState = browserSettings.siteSettings.camera
+                    val micState = browserSettings.siteSettings.microphone
+                    val drmState = browserSettings.siteSettings.protectedContent
 
-                if (drmBlocked || cameraBlocked || micBlocked) {
-                    req.deny()
-                } else {
-                    req.grant(requested)
+                    val overallState = when {
+                        isCamera && isMic -> {
+                            if (cameraState == SitePermissionState.BLOCKED || micState == SitePermissionState.BLOCKED) SitePermissionState.BLOCKED
+                            else if (cameraState == SitePermissionState.ALLOWED && micState == SitePermissionState.ALLOWED) SitePermissionState.ALLOWED
+                            else SitePermissionState.ASK_FIRST
+                        }
+                        isCamera -> cameraState
+                        isMic -> micState
+                        isDrm -> drmState
+                        else -> SitePermissionState.ASK_FIRST
+                    }
+
+                    val pending = PendingWebPermissionRequest(
+                        request = req,
+                        origin = origin,
+                        isCamera = isCamera,
+                        isMic = isMic,
+                        isDrm = isDrm,
+                        resources = requested
+                    )
+
+                    when (overallState) {
+                        SitePermissionState.BLOCKED -> {
+                            try { req.deny() } catch (_: Exception) {}
+                        }
+                        else -> {
+                            onRequestPermission(pending)
+                        }
+                    }
+                }
+            }
+
+            override fun onPermissionRequestCanceled(request: android.webkit.PermissionRequest?) {
+                Handler(Looper.getMainLooper()).post {
+                    onRequestPermissionCancel(request)
                 }
             }
 

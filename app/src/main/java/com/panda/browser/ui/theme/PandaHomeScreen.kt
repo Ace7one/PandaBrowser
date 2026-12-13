@@ -186,7 +186,9 @@ fun PandaHomeScreen(
         if (q.isNotEmpty()) {
             focusManager.clearFocus()
             HapticsManager.performTap(context, browserSettings.hapticIntensity)
-            val destination = if (q.startsWith("http://") || q.startsWith("https://")) {
+            val destination = if (q.lowercase().startsWith("panda://")) {
+                q.lowercase()
+            } else if (q.startsWith("http://") || q.startsWith("https://")) {
                 q
             } else if (q.contains(".") && !q.contains(" ")) {
                 "https://$q"
