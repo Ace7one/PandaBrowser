@@ -62,9 +62,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
@@ -102,7 +104,12 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -1154,6 +1161,17 @@ fun BrowserScreen(
             // TRUE NON-FLOATING CLASSIC TOP COMPOSABLE BRANCH
             // ==========================================
 
+            val classicProgress by animateFloatAsState(
+                targetValue = (activeTab?.loadProgress ?: 100) / 100f,
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                label = "ClassicTopProgress"
+            )
+            val classicProgressAlpha by animateFloatAsState(
+                targetValue = if (isLoadingPage) 1f else 0f,
+                animationSpec = tween(durationMillis = 200),
+                label = "ClassicTopProgressAlpha"
+            )
+
             // 1. Edge-to-Edge Docked Top Address Bar (Solid bar color extending from y = 0)
             Surface(
                 modifier = Modifier
@@ -1175,43 +1193,21 @@ fun BrowserScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (!isEditingAddress) {
-                            // Padlock / Security info or Home Settings
-                            BouncyIconButton(
-                                onClick = {
-                                    triggerTapHaptic()
-                                    if (activeTab?.url == "panda://home") {
-                                        isTabSettingsOpen = true
-                                    } else {
-                                        showSecurityInfoDialog = true
-                                    }
-                                },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (activeTab?.url == "panda://home") Icons.Rounded.Home else Icons.Rounded.Lock,
-                                    contentDescription = if (activeTab?.url == "panda://home") "Panda Home Settings" else "Connection Security Info",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                        val isInternalPage = activeTab?.url.orEmpty().isEmpty() ||
+                                activeTab?.url == "panda://home" ||
+                                activeTab?.url.orEmpty().startsWith("panda://") ||
+                                activeTab?.url.orEmpty().startsWith("about:")
 
-                            // Address Pill with progress fill
+                        if (!isEditingAddress) {
+                            // Address Pill (Display Mode)
                             Surface(
-                                shape = RoundedCornerShape(18.dp),
+                                shape = RoundedCornerShape(50),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(40.dp)
-                                    .addressBarFillProgress(
-                                        progressFraction = animatedProgress.value,
-                                        isLoading = isLoadingPage,
-                                        fillColor = MaterialTheme.colorScheme.primary,
-                                        accentColor = MaterialTheme.colorScheme.tertiary,
-                                        cornerRadius = 18.dp
-                                    )
-                                    .bouncyClick(cornerRadius = 18.dp) {
+                                    .heightIn(min = 44.dp)
+                                    .bouncyClick(cornerRadius = 22.dp) {
                                         triggerTapHaptic()
                                         isEditingAddress = true
                                         val fullUrl = if (activeTab?.url == "panda://home") "" else (activeTab?.url ?: "")
@@ -1235,6 +1231,31 @@ fun BrowserScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
+                                    // Leading Icon inside pill (Task 3: Lock icon on web pages, clean Search icon on internal pages)
+                                    if (isInternalPage) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Search,
+                                            contentDescription = "Search",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    } else {
+                                        BouncyIconButton(
+                                            onClick = {
+                                                triggerTapHaptic()
+                                                showSecurityInfoDialog = true
+                                            },
+                                            modifier = Modifier.size(24.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Lock,
+                                                contentDescription = "Connection Security Info",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+
                                     Text(
                                         text = shortenedDisplayHost.ifBlank { "Search or type URL" },
                                         style = MaterialTheme.typography.bodyMedium,
@@ -1305,66 +1326,98 @@ fun BrowserScreen(
                                 )
                             }
                         } else {
-                            // Full Edit Mode
-                            OutlinedTextField(
-                                value = textFieldValue,
-                                onValueChange = { textFieldValue = it },
-                                singleLine = true,
-                                shape = RoundedCornerShape(18.dp),
+                            // Full Edit Mode Pill (Task 1: BasicTextField wrapped inside Row inside styled pill Surface)
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(44.dp)
-                                    .focusRequester(focusRequester)
-                                    .onFocusChanged { focusState ->
-                                        if (focusState.isFocused) {
-                                            coroutineScope.launch {
-                                                delay(50)
-                                                textFieldValue = textFieldValue.copy(
-                                                    selection = TextRange(0, textFieldValue.text.length)
-                                                )
+                                    .heightIn(min = 44.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = "Search",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+
+                                    BasicTextField(
+                                        value = textFieldValue,
+                                        onValueChange = { textFieldValue = it },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        ),
+                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Uri,
+                                            imeAction = ImeAction.Go
+                                        ),
+                                        keyboardActions = KeyboardActions(
+                                            onGo = {
+                                                triggerTapHaptic()
+                                                loadInput(textFieldValue.text)
+                                            }
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .focusRequester(focusRequester)
+                                            .onFocusChanged { focusState ->
+                                                if (focusState.isFocused) {
+                                                    coroutineScope.launch {
+                                                        delay(50)
+                                                        textFieldValue = textFieldValue.copy(
+                                                            selection = TextRange(0, textFieldValue.text.length)
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                        decorationBox = { innerTextField ->
+                                            Box(
+                                                contentAlignment = Alignment.CenterStart,
+                                                modifier = Modifier.fillMaxHeight()
+                                            ) {
+                                                if (textFieldValue.text.isEmpty()) {
+                                                    Text(
+                                                        text = "Search or type URL",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                innerTextField()
                                             }
                                         }
-                                    },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                                ),
-                                placeholder = {
-                                    Text(
-                                        text = "Search or type URL",
-                                        style = MaterialTheme.typography.bodyMedium
                                     )
-                                },
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Uri,
-                                    imeAction = ImeAction.Go
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onGo = {
-                                        triggerTapHaptic()
-                                        loadInput(textFieldValue.text)
-                                    }
-                                )
-                            )
 
-                            // Clear / Close button
-                            BouncyIconButton(
-                                onClick = {
-                                    triggerTapHaptic()
-                                    if (textFieldValue.text.isNotBlank()) {
-                                        textFieldValue = TextFieldValue("")
-                                    } else {
-                                        isEditingAddress = false
-                                        focusManager.clearFocus()
+                                    // Inline Clear (X) button inside the pill
+                                    BouncyIconButton(
+                                        onClick = {
+                                            triggerTapHaptic()
+                                            if (textFieldValue.text.isNotBlank()) {
+                                                textFieldValue = TextFieldValue("")
+                                            } else {
+                                                isEditingAddress = false
+                                                focusManager.clearFocus()
+                                            }
+                                        },
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Clear or cancel edit",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
-                                },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Cancel edit",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                }
                             }
                         }
 
@@ -1388,6 +1441,20 @@ fun BrowserScreen(
                                 modifier = Modifier.rotate(cogRotation).size(18.dp)
                             )
                         }
+                    }
+
+                    // Sleek hairline progress bar docked flush along bottom of top bar (Task 2)
+                    if (classicProgressAlpha > 0f) {
+                        LinearProgressIndicator(
+                            progress = { classicProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.5.dp)
+                                .graphicsLayer { alpha = classicProgressAlpha },
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = Color.Transparent,
+                            strokeCap = StrokeCap.Square
+                        )
                     }
 
                     // Hairline divider docked below top bar

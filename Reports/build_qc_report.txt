@@ -1,4 +1,57 @@
 ====================================================================================================================
+                        PANDABROWSER v3.2.3 (Alpha) MASTER ENGINEERING & QUALITY CONTROL (QC) REPORT
+====================================================================================================================
+Build Timestamp: December 13, 2026
+Target Package: com.panda.browser
+Version Code: 48
+Version Name: 3.2.3 (Alpha)
+Release APK Artifact: PandaBrowser_v3.2.3_Alpha.apk
+
+====================================================================================================================
+SECTION 1: TARGETED FIXES & UPGRADES VERIFICATION (v3.2.3 Alpha)
+====================================================================================================================
+
+1. FIX VERTICALLY CLIPPED TEXT IN FOCUSED CLASSIC TOP ADDRESS BAR
+   - Modified Files:
+     * app/src/main/java/com/panda/browser/ui/theme/BrowserScreen.kt
+   - Fix Verification:
+     * Replaced OutlinedTextField with BasicTextField wrapped inside a Row(verticalAlignment = Alignment.CenterVertically) inside a styled pill Surface (heightIn(min = 44.dp), RoundedCornerShape(50), 1.5.dp primary border when focused, singleLine = true, cursorBrush = SolidColor(MaterialTheme.colorScheme.primary)).
+     * Text decorationBox centers placeholder "Search or type URL" and typed query text vertically inside fillMaxHeight() container, eliminating glyph clipping on top/bottom.
+     * Inline clear (X) icon button is cleanly centered vertically at the trailing edge inside the pill.
+   - Status: [VERIFIED & PASS]
+
+2. REPLACE FULL-HEIGHT PURPLE URL-PILL PROGRESS FILL WITH SLEEK HAIRLINE PROGRESS BAR
+   - Modified Files:
+     * app/src/main/java/com/panda/browser/ui/theme/BrowserScreen.kt
+   - Fix Verification:
+     * Removed full-height .addressBarFillProgress pill filling overlay from the Classic Top URL bar pill.
+     * Added sleek 2.5.dp-tall LinearProgressIndicator (MaterialTheme.colorScheme.primary, transparent track, animated via animateFloatAsState) docked flush along bottom edge of top bar above HorizontalDivider.
+     * Progress bar is visible strictly while page loading is active (progress in 1..99) and smoothly fades out (alpha to 0f) at 100%.
+     * Keeps URL text and security lock icon unobstructed during page loads.
+   - Status: [VERIFIED & PASS]
+
+3. REMOVE DUPLICATE HOME BUTTON FROM CLASSIC TOP BAR
+   - Modified Files:
+     * app/src/main/java/com/panda/browser/ui/theme/BrowserScreen.kt
+   - Fix Verification:
+     * Removed top-left Home icon button outside the Classic Top URL bar so Home exists exclusively in the bottom toolbar.
+     * Internal pages (panda://home, panda://..., about:blank) render a clean search icon inside the URL pill leading edge.
+     * Standard web pages (http://, https://) display the Connection Security Info lock icon inside the leading edge of the URL pill, triggering the security info dialog on click.
+   - Status: [VERIFIED & PASS]
+
+4. VERSIONING BUMP & AUTOMATED BUILD CONTINUITY
+   - Modified Files: version.properties, Reports/build_qc_report.txt
+   - Fix Verification:
+     * Reset version.properties to VERSION_MAJOR=3, VERSION_MINOR=2, VERSION_PATCH=3, VERSION_CODE=48.
+     * Gradle autoIncrementVersion finalizedBy step auto-increments version.properties to VERSION_PATCH=4, VERSION_CODE=49 upon completion.
+     * Output release artifact copied to releases/PandaBrowser_v3.2.3_Alpha.apk.
+   - Status: [VERIFIED & PASS]
+
+====================================================================================================================
+HISTORICAL QC REPORTS & ARCHIVES
+====================================================================================================================
+
+====================================================================================================================
                         PANDABROWSER v3.2.2 (Alpha) MASTER ENGINEERING & QUALITY CONTROL (QC) REPORT
 ====================================================================================================================
 Build Timestamp: December 13, 2026
@@ -297,6 +350,6 @@ SECTION 3: HISTORICAL QC ARCHIVE
 
 ====================================================================================================================
 QC VERIFICATION CONCLUSION:
-All release requirements for PandaBrowser v3.2.2 (Alpha) (versionCode 47) are fully verified,
+All release requirements for PandaBrowser v3.2.3 (Alpha) (versionCode 48) are fully verified,
 clean, compiled, and ready for release.
 ====================================================================================================================
