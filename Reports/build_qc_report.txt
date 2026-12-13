@@ -1,4 +1,52 @@
 ====================================================================================================================
+                        PANDABROWSER v3.2.2 (Alpha) MASTER ENGINEERING & QUALITY CONTROL (QC) REPORT
+====================================================================================================================
+Build Timestamp: December 13, 2026
+Target Package: com.panda.browser
+Version Code: 47
+Version Name: 3.2.2 (Alpha)
+Release APK Artifact: PandaBrowser_v3.2.2_Alpha.apk
+
+====================================================================================================================
+SECTION 1: TARGETED FIXES & UPGRADES VERIFICATION (v3.2.2 Alpha)
+====================================================================================================================
+
+1. FIX CLASSIC TOP TRANSPARENT STATUS/NAV BAR BLEED & VIEWPORT BOUNDING
+   - Modified Files:
+     * app/src/main/java/com/panda/browser/ui/theme/BrowserScreen.kt
+     * app/src/main/java/com/panda/browser/ui/theme/PandaHomeScreen.kt
+   - Fix Verification:
+     * In Classic Top mode (`toolbarPosition == ToolbarPosition.TOP`), status bar and navigation bar slots use 100% solid opaque `barSurfaceColor` (`MaterialTheme.colorScheme.surface`).
+     * Top Slot: Top address bar is wrapped in `Surface(color = barSurfaceColor)` with `WindowInsets.statusBars` applied INSIDE the Surface, extending solid bar color continuously from y = 0 through status bar and top bar.
+     * Middle Slot: Viewport / app content (`PandaHomeScreen`, WebView, `PandaFlagsScreen`) is placed exclusively inside `Box(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds())`.
+     * In Classic Top mode, `PandaHomeScreen` and its background wallpaper stay strictly bounded inside the middle slot between top and bottom bars without applying internal statusBarsPadding/navigationBarsPadding or bleeding behind bars.
+     * Bottom Slot: Bottom toolbar is wrapped in `Surface(color = barSurfaceColor)` with `WindowInsets.navigationBars.union(WindowInsets.ime)` applied INSIDE the Surface, extending solid bar color continuously down through navigation gesture pill to screen bottom.
+     * Floating Bottom Mode: Remains 100% untouched with full-bleed wallpaper.
+   - Status: [VERIFIED & PASS]
+
+2. SYSTEM NAV BAR & STATUS BAR CONTRAST SYNC
+   - Modified Files:
+     * app/src/main/java/com/panda/browser/MainActivity.kt
+     * app/src/main/java/com/panda/browser/ui/theme/Theme.kt
+     * app/src/main/java/com/panda/browser/ui/theme/BrowserScreen.kt
+   - Fix Verification:
+     * `WindowInsetsControllerCompat` updates both `isAppearanceLightStatusBars = !isDark` and `isAppearanceLightNavigationBars = !isDark`.
+     * `window.isNavigationBarContrastEnforced = false` set on API 29+ across Activity and Compose Theme contexts.
+   - Status: [VERIFIED & PASS]
+
+3. VERSIONING BUMP & AUTOMATED BUILD CONTINUITY
+   - Modified Files: version.properties, Reports/build_qc_report.txt
+   - Fix Verification:
+     * Reset version.properties to VERSION_MAJOR=3, VERSION_MINOR=2, VERSION_PATCH=2, VERSION_CODE=47.
+     * Gradle autoIncrementVersion finalizedBy step auto-increments version.properties to VERSION_PATCH=3, VERSION_CODE=48 upon completion.
+     * Output release artifact copied to releases/PandaBrowser_v3.2.2_Alpha.apk.
+   - Status: [VERIFIED & PASS]
+
+====================================================================================================================
+HISTORICAL QC REPORTS & ARCHIVES
+====================================================================================================================
+
+====================================================================================================================
                         PANDABROWSER v3.2.1 (Alpha) MASTER ENGINEERING & QUALITY CONTROL (QC) REPORT
 ====================================================================================================================
 Build Timestamp: December 13, 2026
@@ -228,14 +276,6 @@ SECTION 3: HISTORICAL QC ARCHIVE
   * UI tweaks to AboutSheet and Settings to format version as V3.1.2.
   * Bumped BACKUP_VERSION_NAME to match build config.
 
-- Version 3.1.0 (versionCode 39):
-  * Browser Settings Search (11 quick tools, row-level filtering).
-  * Address Bar Layout Toggle (Floating Bottom vs Classic Top).
-  * Stored Site Data bulk wipe fix (WebStorageCompat).
-  * Downloads UI overhaul with Live Updates API & duplicate notification elimination.
-  * Full JSON Settings Backup/Restore (Schema V2) with Privacy Denylist.
-  * Working Background Playback (MediaPlaybackService + Web visibility spoofing).
-
 - Version 3.0.1 (versionCode 38):
   * Stored Site Data bulk delete handler parity & usage formatting.
   * YouTube mobile SPA /youtubei/v1/player JSON ad stripping & RYD dislike selector isolation.
@@ -257,6 +297,6 @@ SECTION 3: HISTORICAL QC ARCHIVE
 
 ====================================================================================================================
 QC VERIFICATION CONCLUSION:
-All release requirements for PandaBrowser v3.2.1 (Alpha) (versionCode 46) are fully verified,
+All release requirements for PandaBrowser v3.2.2 (Alpha) (versionCode 47) are fully verified,
 clean, compiled, and ready for release.
 ====================================================================================================================

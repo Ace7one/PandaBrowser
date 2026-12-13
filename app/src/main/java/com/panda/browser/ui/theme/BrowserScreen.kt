@@ -71,6 +71,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
@@ -957,11 +958,12 @@ fun BrowserScreen(
             // 1. Fullscreen Hardware-Accelerated Multi-Tab Rendering Surface
             val isClassicTop = browserSettings.toolbarPosition == ToolbarPosition.TOP
             val isToolbarAtTop = isClassicTop
+            val barSurfaceColor = MaterialTheme.colorScheme.surface
             val webViewModifier = if (isClassicTop) {
                 Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
-                    .then(if (activeTab?.url != "panda://home") Modifier.padding(top = 56.dp) else Modifier)
+                    .padding(top = 56.dp)
                     .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                     .padding(bottom = 50.dp)
             } else if (browserSettings.useNotchArea) {
@@ -975,33 +977,39 @@ fun BrowserScreen(
                     .then(if (isToolbarAtTop && !isToolbarDismissed && activeTab?.url != "panda://home") Modifier.padding(top = 64.dp) else Modifier)
             }
 
+            val contentModifier = if (isClassicTop) webViewModifier.clipToBounds() else webViewModifier
+
             if (activeTab != null) {
                 if (activeTab.url == "panda://flags") {
                     key(activeTab.id) {
-                        PandaFlagsScreen(
-                            onNavigateBack = {
-                                tabManager.closeTab(activeTab.id, dbHelper = dbHelper)
-                            }
-                        )
+                        Box(modifier = contentModifier) {
+                            PandaFlagsScreen(
+                                onNavigateBack = {
+                                    tabManager.closeTab(activeTab.id, dbHelper = dbHelper)
+                                }
+                            )
+                        }
                     }
                 } else if (activeTab.url == "panda://home") {
                     key(activeTab.id) {
-                        PandaHomeScreen(
-                            browserSettings = browserSettings,
-                            onNavigate = { destination ->
-                                loadInput(destination)
-                            },
-                            onOpenCustomizationSettings = {
-                                isTabSettingsOpen = true
-                            }
-                        )
+                        Box(modifier = contentModifier) {
+                            PandaHomeScreen(
+                                browserSettings = browserSettings,
+                                onNavigate = { destination ->
+                                    loadInput(destination)
+                                },
+                                onOpenCustomizationSettings = {
+                                    isTabSettingsOpen = true
+                                }
+                            )
+                        }
                     }
                 } else {
                     key(activeTab.id) {
                     val primaryColorInt = MaterialTheme.colorScheme.primary.toArgb()
                     val tertiaryColorInt = MaterialTheme.colorScheme.tertiary.toArgb()
                     AndroidView<PandaSwipeRefreshLayout>(
-                        modifier = webViewModifier,
+                        modifier = contentModifier,
                         factory = { ctx ->
                             val webView = tabManager.getOrCreateWebView(activeTab.id, ctx) { webContext ->
                                 createConfiguredWebView(
@@ -1146,21 +1154,23 @@ fun BrowserScreen(
             // TRUE NON-FLOATING CLASSIC TOP COMPOSABLE BRANCH
             // ==========================================
 
-            // 1. Edge-to-Edge Docked Top Address Bar (Firmly pinned directly below status bars)
+            // 1. Edge-to-Edge Docked Top Address Bar (Solid bar color extending from y = 0)
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .fillMaxWidth()
-                    .height(56.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    .fillMaxWidth(),
+                color = barSurfaceColor,
                 tonalElevation = 2.dp
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f)
+                            .height(56.dp)
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1388,17 +1398,19 @@ fun BrowserScreen(
                 }
             }
 
-            // 2. Edge-to-Edge Docked Bottom Tools Bar (Firmly pinned directly above navigation bars)
+            // 2. Edge-to-Edge Docked Bottom Tools Bar (Solid bar color extending through navigation bar)
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                    .fillMaxWidth()
-                    .height(50.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    .fillMaxWidth(),
+                color = barSurfaceColor,
                 tonalElevation = 2.dp
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                ) {
                     // Hairline divider docked above bottom bar
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
@@ -1408,7 +1420,7 @@ fun BrowserScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f)
+                            .height(50.dp)
                             .padding(horizontal = 8.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically

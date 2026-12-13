@@ -84,6 +84,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.panda.browser.data.BrowserSettings
 import com.panda.browser.data.QuickLinkItem
+import com.panda.browser.data.ToolbarPosition
 import com.panda.browser.util.HapticsManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -267,12 +268,12 @@ fun PandaHomeScreen(
         }
 
         // 2. Main Center Content
+        val isClassicTop = browserSettings.toolbarPosition == ToolbarPosition.TOP
         val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
+                .then(if (!isClassicTop) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier)
                 .padding(horizontal = 20.dp)
                 .verticalScroll(scrollState),
             horizontalAlignment = Alignment.CenterHorizontally,
