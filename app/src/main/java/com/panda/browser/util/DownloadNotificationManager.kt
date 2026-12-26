@@ -39,6 +39,12 @@ object DownloadNotificationManager {
     private val _liveStatsMap = MutableStateFlow<Map<Long, ActiveDownloadStats>>(emptyMap())
     val liveStatsMap: StateFlow<Map<Long, ActiveDownloadStats>> = _liveStatsMap.asStateFlow()
 
+    fun updateCustomDownloadStats(id: Long, stats: ActiveDownloadStats?) {
+        _liveStatsMap.value = _liveStatsMap.value.toMutableMap().apply {
+            if (stats != null) put(id, stats) else remove(id)
+        }
+    }
+
     fun initChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(

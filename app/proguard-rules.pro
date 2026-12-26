@@ -9,7 +9,7 @@
 -keep class android.webkit.** { *; }
 -keep class androidx.webkit.** { *; }
 
-# Keep Kotlin Coroutines internal classes to prevent IllegalAccessError
+# Keep Kotlin Coroutines internal classes
 -keep class kotlinx.coroutines.** { *; }
 -keep class kotlin.coroutines.** { *; }
 -keep class kotlin.sequences.** { *; }
@@ -17,5 +17,7 @@
 # Keep Compose runtime
 -keep class androidx.compose.runtime.** { *; }
 
-# Keep data models
--keep class com.panda.browser.data.** { *; }
+# Keep PandaBrowser models, downloaders, and backup managers
+-keep class com.panda.browser.** { *; }
+-keepclassmembers class com.panda.browser.** { *; }
+-keep class com.panda.browser.BuildConfig { *; }

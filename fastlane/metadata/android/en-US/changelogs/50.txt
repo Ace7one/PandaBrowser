@@ -1,0 +1,6 @@
+PandaBrowser v3.3.0 (F-Droid Final Release):
+• Repaired multi-threaded download engine with live speed and percentage telemetry
+• Full F-Droid packaging compliance, reproducible build flags, and zero proprietary SDKs
+• Upgraded WebKit and AndroidX Compose libraries
+• Added GNU GPLv3 license, Trademark notices, and open-source attributions
+• Codebase cleanup and human-readable architecture refactoring

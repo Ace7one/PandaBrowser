@@ -379,6 +379,14 @@ class BrowserDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABA
         db.update(TABLE_DOWNLOADS, values, "id = ?", arrayOf(id.toString()))
     }
 
+    fun updateDownloadFilePath(id: Long, filePath: String) {
+        val db = writableDatabase
+        val values = android.content.ContentValues().apply {
+            put("file_path", filePath)
+        }
+        db.update(TABLE_DOWNLOADS, values, "id = ?", arrayOf(id.toString()))
+    }
+
     fun deleteDownload(id: Long) {
         val db = writableDatabase
         db.delete(TABLE_DOWNLOADS, "id = ?", arrayOf(id.toString()))

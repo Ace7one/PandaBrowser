@@ -1,0 +1,34 @@
+Categories:
+  - Internet
+License: GPL-3.0-only
+SourceCode: https://github.com/Agnish/PandaBrowser
+IssueTracker: https://github.com/Agnish/PandaBrowser/issues
+
+AutoName: PandaBrowser
+Summary: Fast, private, local-first Android web browser with zero telemetry.
+Description: |-
+  PandaBrowser is a fast, local-first, zero-telemetry Android web browser built
+  with Jetpack Compose and Material You design.
+
+  Features:
+  - Dual Floating Bottom and Classic Top bar layouts
+  - Parallel multi-threaded download engine with live speed telemetry
+  - Zero analytics, zero tracking, zero closed-source SDKs
+  - WebRTC camera/mic privacy permission bridge
+  - Built-in Web Inspector and experimental flags
+
+RepoType: git
+Repo: https://github.com/Agnish/PandaBrowser.git
+
+Builds:
+  - versionName: '3.3.0'
+    versionCode: 50
+    commit: v3.3.0
+    subdir: app
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersionCode: 50
+CurrentVersion: 3.3.0

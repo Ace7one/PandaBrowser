@@ -1,0 +1,1 @@
+Fast, private, local-first Android web browser with zero telemetry.

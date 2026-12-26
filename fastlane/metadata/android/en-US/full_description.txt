@@ -1,0 +1,12 @@
+PandaBrowser is a fast, local-first, zero-telemetry Android web browser designed for speed, privacy, and full user control.
+
+Features:
+• Modern Jetpack Compose & Material You interface
+• Dual toolbar layouts: Floating Bottom bar and Classic Top bar
+• Repaired multi-threaded parallel download engine with live speed and progress telemetry
+• Zero tracking, zero telemetry, and zero third-party analytics SDKs
+• WebRTC camera, microphone, and location privacy permission controls
+• Developer tools with built-in Eruda Web Inspector and experimental flags (panda://flags)
+• Encrypted local settings backup and restore
+• Built-in ad and tracker blocking capabilities
+• Pure open source software licensed under GNU GPLv3
