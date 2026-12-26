@@ -249,8 +249,8 @@ fun DownloadsSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(downloadsList, key = { it.id }) { item ->
-                        val stats = liveServiceStats[item.downloadId] ?: activeStats[item.downloadId]
-                        val isActivelyDownloading = stats?.isRunning == true || item.status.startsWith("Downloading")
+                        val stats = liveServiceStats[item.id] ?: liveServiceStats[item.downloadId] ?: activeStats[item.id] ?: activeStats[item.downloadId]
+                        val isActivelyDownloading = stats?.isRunning == true || item.status.startsWith("Downloading") || com.panda.browser.util.PandaParallelDownloader.isJobActive(item.id)
                         val progressFraction = if (stats != null && stats.totalBytes > 0) {
                             (stats.downloadedBytes.toFloat() / stats.totalBytes).coerceIn(0.05f, 1f)
                         } else 0.25f

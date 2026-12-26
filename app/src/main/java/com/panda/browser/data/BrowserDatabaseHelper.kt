@@ -315,7 +315,7 @@ class BrowserDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABA
 
     // --- Downloads Operations ---
 
-    fun addDownload(downloadId: Long, fileName: String, url: String, filePath: String?, fileSize: Long, status: String = "Downloading") {
+    fun addDownload(downloadId: Long, fileName: String, url: String, filePath: String?, fileSize: Long, status: String = "Downloading"): Long {
         val db = writableDatabase
         val values = ContentValues().apply {
             put("download_id", downloadId)
@@ -326,7 +326,7 @@ class BrowserDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABA
             put("status", status)
             put("timestamp", System.currentTimeMillis())
         }
-        db.insert(TABLE_DOWNLOADS, null, values)
+        return db.insert(TABLE_DOWNLOADS, null, values)
     }
 
     fun getDownloads(): List<DownloadItem> {

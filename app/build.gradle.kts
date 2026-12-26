@@ -42,8 +42,8 @@ android {
         applicationId = "com.panda.browser"
         minSdk = 31
         targetSdk = 37
-        versionCode = vCode
-        versionName = vName
+        versionCode = 50
+        versionName = "3.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -61,19 +61,14 @@ android {
                 storePassword = System.getenv("RELEASE_STORE_PASSWORD") ?: "android"
                 keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: "androidreleasekey"
                 keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: "android"
-            } else {
-                // Fallback to debug for unsigned release builds when keystore is missing
-                storeFile = signingConfigs.getByName("debug").storeFile
-                storePassword = signingConfigs.getByName("debug").storePassword
-                keyAlias = signingConfigs.getByName("debug").keyAlias
-                keyPassword = signingConfigs.getByName("debug").keyPassword
             }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            val releaseKeystore = rootProject.file("release.keystore")
+            signingConfig = if (releaseKeystore.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false

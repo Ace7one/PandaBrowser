@@ -332,53 +332,12 @@ fun BrowserScreen(
         val webView = tabManager.getActiveWebView()
         if (webView != null) {
             val assetJs = try {
-                context.assets.open("eruda.min.js").bufferedReader().use { it.readText() }
+                context.assets.open("panda_inspector.js").bufferedReader().use { it.readText() }
             } catch (_: Exception) {
-                """
-                (function() {
-                    function applyStyles() {
-                        if (!document.getElementById('eruda-panda-style')) {
-                            var style = document.createElement('style');
-                            style.id = 'eruda-panda-style';
-                            style.innerHTML = '.eruda-dev-tools { padding-bottom: 84px !important; } .eruda-entry-btn { bottom: 90px !important; }';
-                            (document.head || document.documentElement).appendChild(style);
-                        }
-                    }
-                    if (window.eruda) {
-                        if (window.eruda._isInit && window.eruda._devTools && window.eruda._devTools.isShow()) {
-                            try { window.eruda.hide(); } catch(e){}
-                            try { window.eruda.destroy(); } catch(e){}
-                            try { delete window.eruda; } catch(e){}
-                            var s = document.getElementById('eruda-panda-style');
-                            if (s) s.remove();
-                            return "OFF";
-                        } else {
-                            try { window.eruda.show(); } catch(e){}
-                            applyStyles();
-                            return "ON";
-                        }
-                    }
-                    var script = document.createElement('script');
-                    script.src = 'https://cdn.jsdelivr.net/npm/eruda';
-                    script.onload = function() {
-                        if (window.eruda) {
-                            window.eruda.init();
-                            window.eruda.show();
-                            applyStyles();
-                        }
-                    };
-                    document.head.appendChild(script);
-                    applyStyles();
-                    return "ON";
-                })();
-                """.trimIndent()
+                ""
             }
-            webView.evaluateJavascript(assetJs) { result ->
-                val res = result?.removeSurrounding("\"")
-                val isNowActive = res == "ON"
-                activeTab?.let { tab ->
-                    tabInspectorMap[tab.id] = isNowActive
-                }
+            if (assetJs.isNotBlank()) {
+                webView.evaluateJavascript(assetJs, null)
             }
         }
     }
@@ -621,16 +580,17 @@ fun BrowserScreen(
             val isParallelDownload = downloadSettings.parallelDownloading
 
             if (isParallelDownload && (url.startsWith("http://") || url.startsWith("https://"))) {
-                val dbRecordId = System.currentTimeMillis()
+                val activeUrl = tabManager.getActiveWebView()?.url ?: url
                 val targetPath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath + "/" + fileName
-                dbHelper.addDownload(
-                    downloadId = -dbRecordId,
+                val rowId = dbHelper.addDownload(
+                    downloadId = -System.currentTimeMillis(),
                     fileName = fileName,
                     url = url,
                     filePath = targetPath,
                     fileSize = contentLength.coerceAtLeast(0L),
                     status = "Downloading (Parallel)"
                 )
+                val dbRecordId = if (rowId > 0) rowId else System.currentTimeMillis()
                 val threads = when (PandaFlagsManager.getFlagValue(context, "flag_parallel_download_threads")) {
                     "8 Threads" -> 8
                     "16 Threads" -> 16
@@ -641,8 +601,9 @@ fun BrowserScreen(
                     dbHelper = dbHelper,
                     dbRecordId = dbRecordId,
                     urlStr = url,
-                    fileName = fileName,
+                    rawFileName = fileName,
                     userAgent = userAgent,
+                    referer = activeUrl,
                     numThreads = threads
                 )
                 return

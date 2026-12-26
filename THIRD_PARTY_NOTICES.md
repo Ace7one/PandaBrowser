@@ -27,11 +27,11 @@ PandaBrowser incorporates open source software components under various permissi
 
 ---
 
-### 4. Eruda Web Inspector
-- **Copyright:** (C) lufengbing / Eruda Contributors
-- **License:** MIT License
-- **SPDX:** `MIT`
-- **Repository:** https://github.com/lufengbing/eruda
+### 4. PandaInspector Web Inspector
+- **Copyright:** (C) 2026 Agnish Chatterjee
+- **License:** GNU General Public License v3.0
+- **SPDX:** `GPL-3.0-only`
+- **Note:** Built-in offline, zero-network JavaScript DevTools inspector.
 
 ---
 
