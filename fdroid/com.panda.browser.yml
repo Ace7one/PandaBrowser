@@ -1,8 +1,8 @@
 Categories:
   - Internet
 License: GPL-3.0-only
-SourceCode: https://github.com/Agnish/PandaBrowser
-IssueTracker: https://github.com/Agnish/PandaBrowser/issues
+SourceCode: https://github.com/Ace7one/PandaBrowser
+IssueTracker: https://github.com/Ace7one/PandaBrowser/issues
 
 AutoName: PandaBrowser
 Summary: Fast, private, local-first Android web browser with zero telemetry.
@@ -18,7 +18,7 @@ Description: |-
   - Built-in Web Inspector and experimental flags
 
 RepoType: git
-Repo: https://github.com/Agnish/PandaBrowser.git
+Repo: https://github.com/Ace7one/PandaBrowser.git
 
 Builds:
   - versionName: '3.3.1 (Alpha)'
