@@ -11,11 +11,11 @@ Description: |-
   with Jetpack Compose and Material You design.
 
   Features:
-  - Dual Floating Bottom and Classic Top bar layouts
-  - Parallel multi-threaded download engine with live speed telemetry
-  - Zero analytics, zero tracking, zero closed-source SDKs
-  - WebRTC camera/mic privacy permission bridge
-  - Built-in Web Inspector and experimental flags
+    - Dual Floating Bottom and Classic Top bar layouts
+    - Parallel multi-threaded download engine with live speed telemetry
+    - Zero analytics, zero tracking, zero closed-source SDKs
+    - WebRTC camera/mic privacy permission bridge
+    - Built-in Web Inspector and experimental flags
 
 RepoType: git
 Repo: https://github.com/Ace7one/PandaBrowser.git

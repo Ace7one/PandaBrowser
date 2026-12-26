@@ -632,9 +632,21 @@ fun OpenSourceLicensesSheet(
             )
 
             OpenSourceProjectItem(
-                name = "Enhancer for YouTube",
-                description = "Open web extension patterns for cinema mode, resolution locking, and clutter removal.",
-                url = "https://www.mrfdev.com/enhancer-for-youtube",
+                name = "Open-Meteo Weather API",
+                description = "Free, open-source weather API providing coarse forecasts for the home screen widget under AGPLv3.",
+                url = "https://open-meteo.com",
+                uriHandler = uriHandler
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 10.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            )
+
+            OpenSourceProjectItem(
+                name = "PandaBrowser & PandaInspector",
+                description = "100% open-source codebase licensed under GNU GPLv3, including the built-in offline JavaScript DevTools inspector.",
+                url = "https://github.com/Ace7one/PandaBrowser",
                 uriHandler = uriHandler
             )
 
@@ -787,7 +799,7 @@ fun LegalTermsSheet(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Distributed for personal, non-commercial, and open community use under standard open-source terms. Portions derived from or incorporating third-party open-source libraries remain subject to their respective project licenses.",
+                text = "PandaBrowser is free and open-source software licensed under the GNU General Public License v3.0 (GPL-3.0-only). You may use, study, modify, and redistribute it freely under the terms of the GPLv3. Full source code and license text are available at https://github.com/Ace7one/PandaBrowser.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 18.sp
@@ -803,7 +815,23 @@ fun LegalTermsSheet(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Community enhancement features (such as SponsorBlock and Return YouTube Dislike) connect directly from your device to their respective open community endpoints using public video identifiers only. No user profiles, advertising identifiers, or account credentials are transmitted.",
+                text = "Community features (such as SponsorBlock, Return YouTube Dislike, and Open-Meteo weather) connect directly from your device to their respective public endpoints using minimal query parameters (such as video IDs or coarse weather location when enabled). No user profiles, advertising identifiers, or account credentials are ever transmitted.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 18.sp
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "5. Trademark Notice",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "The PandaBrowser name, custom Panda icon artwork, and com.panda.browser package ID are reserved trademarks. Public forks distributed under GPLv3 must rebrand with a distinct name, icon, and package ID (see TRADEMARK.md).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 18.sp

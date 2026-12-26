@@ -26,6 +26,7 @@ PandaBrowser makes external network connections **only** when explicitly instruc
 - **Web Navigation:** Navigating to URLs sends HTTP/HTTPS requests directly to the destination web servers.
 - **Search Queries:** Typing search terms into the address bar executes queries against your chosen search engine (default: Google / DuckDuckGo / Brave Search).
 - **Home Weather Widget (Optional):** The home screen weather tile queries Open-Meteo (`api.open-meteo.com`) using coarse device coordinates if weather location permission is granted.
+- **YouTube Enhancements (Optional):** When SponsorBlock or Return YouTube Dislike features are enabled in Media Settings, PandaBrowser sends public YouTube video IDs to community endpoints (sponsor.ajay.app / returnyoutubedislike.com) to fetch segment skip markers and dislike counts. No user accounts or personal identifiers are transmitted.
 
 ---
 

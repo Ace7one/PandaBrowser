@@ -6,7 +6,7 @@ Features:
 • Repaired multi-threaded parallel download engine with live speed and progress telemetry
 • Zero tracking, zero telemetry, and zero third-party analytics SDKs
 • WebRTC camera, microphone, and location privacy permission controls
-• Developer tools with built-in Eruda Web Inspector and experimental flags (panda://flags)
+• Developer tools with built-in PandaInspector offline Web Inspector and experimental flags (panda://flags)
 • Encrypted local settings backup and restore
 • Built-in ad and tracker blocking capabilities
 • Pure open source software licensed under GNU GPLv3
