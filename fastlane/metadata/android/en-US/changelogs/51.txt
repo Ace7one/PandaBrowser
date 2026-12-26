@@ -1,0 +1,6 @@
+PandaBrowser v3.3.1 (Alpha):
+• Restored (Alpha) dynamic versioning and release auto-increment
+• Fixed DownloadsSheet opening bug and added live percentage, speed & progress bar
+• Unsigned release fallback for F-Droid packaging & -PnoBump reproducibility
+• Thread-safe rolling speed window for parallel downloader
+• Updated GPLv3 legal sheets and offline PandaInspector DevTools

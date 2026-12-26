@@ -3,7 +3,6 @@ package com.panda.browser.util
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.CookieManager
@@ -30,12 +29,13 @@ import java.util.regex.Pattern
 
 /**
  * High-performance multi-threaded parallel download engine with Android 11+ Scoped Storage
- * MediaStore writing, live rolling speed/percentage telemetry, and RFC 5987 filename parsing.
+ * MediaStore writing, thread-safe live rolling speed/percentage telemetry, and RFC 5987 filename parsing.
  */
 object PandaParallelDownloader {
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val activeDownloadJobs = ConcurrentHashMap<Long, kotlinx.coroutines.Job>()
+    private val statsLock = Any()
 
     fun isJobActive(recordId: Long): Boolean {
         return activeDownloadJobs[recordId]?.isActive == true
@@ -107,13 +107,15 @@ object PandaParallelDownloader {
                                 if (now - lastStatsReport > 350) {
                                     lastStatsReport = now
 
-                                    val winDeltaTime = (now - windowStart).coerceAtLeast(1) / 1000.0
-                                    val winDeltaBytes = (currentBytes - lastDownloadedSnap).coerceAtLeast(0)
-                                    val currentSpeedBps = (winDeltaBytes / winDeltaTime).toLong()
-
-                                    if (now - windowStart > 1000) {
-                                        windowStart = now
-                                        lastDownloadedSnap = currentBytes
+                                    val currentSpeedBps = synchronized(statsLock) {
+                                        val winDeltaTime = (now - windowStart).coerceAtLeast(1) / 1000.0
+                                        val winDeltaBytes = (currentBytes - lastDownloadedSnap).coerceAtLeast(0)
+                                        val speed = (winDeltaBytes / winDeltaTime).toLong()
+                                        if (now - windowStart > 1000) {
+                                            windowStart = now
+                                            lastDownloadedSnap = currentBytes
+                                        }
+                                        speed
                                     }
 
                                     val stats = ActiveDownloadStats(

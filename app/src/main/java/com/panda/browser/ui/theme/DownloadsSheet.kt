@@ -314,21 +314,37 @@ fun DownloadsSheet(
                                         )
 
                                         if (isActivelyDownloading && stats != null && stats.isSuccessful != true) {
-                                            // Live download speed, calculated ETA & chunk progress
+                                            val percent = if (stats.totalBytes > 0) ((stats.downloadedBytes * 100) / stats.totalBytes).toInt().coerceIn(0, 100) else -1
                                             val remainingBytes = (stats.totalBytes - stats.downloadedBytes).coerceAtLeast(0L)
                                             val etaStr = if (stats.speedBps > 0 && remainingBytes > 0) {
                                                 formatEta(remainingBytes / stats.speedBps)
                                             } else if (remainingBytes == 0L && stats.downloadedBytes > 0) {
                                                 "Finishing..."
                                             } else {
-                                                "Calculating ETA..."
+                                                "Calculating..."
+                                            }
+
+                                            val statusText = if (percent >= 0) {
+                                                "$percent% • ${formatSpeed(stats.speedBps)} • ${formatFileSize(stats.downloadedBytes)} / ${formatFileSize(stats.totalBytes)} • ETA: $etaStr"
+                                            } else {
+                                                "${formatSpeed(stats.speedBps)} • ${formatFileSize(stats.downloadedBytes)}"
                                             }
 
                                             Text(
-                                                text = "${formatSpeed(stats.speedBps)} • ETA: $etaStr • ${formatFileSize(stats.downloadedBytes)} / ${formatFileSize(stats.totalBytes)}",
+                                                text = statusText,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            androidx.compose.material3.LinearProgressIndicator(
+                                                progress = { progressFraction },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(4.dp)
+                                                    .clip(RoundedCornerShape(2.dp)),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                trackColor = MaterialTheme.colorScheme.primaryContainer
                                             )
                                         } else {
                                             Text(

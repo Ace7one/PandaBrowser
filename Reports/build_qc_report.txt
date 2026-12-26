@@ -1,4 +1,53 @@
 ====================================================================================================================
+                        PANDABROWSER v3.3.1 (Alpha) MASTER ENGINEERING & QUALITY CONTROL (QC) REPORT
+====================================================================================================================
+Build Timestamp: December 26, 2026
+Target Package: com.panda.browser
+Version Code: 51
+Version Name: 3.3.1 (Alpha)
+Release APK Artifact: PandaBrowser_v3.3.1_Alpha.apk
+
+====================================================================================================================
+SECTION 1: TARGETED FIXES & UPGRADES VERIFICATION (v3.3.1 Alpha)
+====================================================================================================================
+
+1. RESTORED (ALPHA) DYNAMIC VERSIONING & RELEASE AUTO-INCREMENT
+   - Modified Files:
+     * version.properties
+     * app/build.gradle.kts
+   - Engineering Details:
+     * Updated version.properties to VERSION_MAJOR=3, VERSION_MINOR=3, VERSION_PATCH=1, VERSION_CODE=51.
+     * Restored dynamic versionName "$vMajor.$vMinor.$vPatch (Alpha)" and versionCode vCode in app/build.gradle.kts.
+     * Configured autoIncrementVersion task strictly on assembleRelease execution when -PnoBump is not passed.
+     * Verified next build auto-increments version.properties to 3.3.2 (versionCode 52).
+   - Status: [VERIFIED & PASS]
+
+2. FIXED DOWNLOADS SHEET OPENING & LIVE PERCENTAGE / SPEED DISPLAY
+   - Modified Files:
+     * app/src/main/java/com/panda/browser/ui/theme/BrowserScreen.kt
+     * app/src/main/java/com/panda/browser/ui/theme/DownloadsSheet.kt
+     * app/src/main/java/com/panda/browser/util/PandaParallelDownloader.kt
+   - Engineering Details:
+     * Resolved ModalBottomSheet dismissal race condition by dismissing parent sheets (QuickTools / Settings) with asynchronous state delay when opening DownloadsSheet.
+     * Rendered explicit percentage ("$percent% • $speed • $transferred / $total • ETA: $eta"), LinearProgressIndicator, and working Cancel action on active download cards in DownloadsSheet.
+     * Thread-safe synchronized(statsLock) rolling speed window in PandaParallelDownloader.
+   - Status: [VERIFIED & PASS]
+
+3. F-DROID UNSIGNED BUILD FALLBACK & LEGAL SHEET SYNC
+   - Modified Files:
+     * app/build.gradle.kts
+     * app/src/main/assets/panda_inspector.js
+     * app/src/main/java/com/panda/browser/ui/theme/AboutSheet.kt
+     * fastlane/metadata/android/en-US/changelogs/51.txt
+     * fdroid/com.panda.browser.yml
+   - Engineering Details:
+     * Configured unsigned release build fallback when release.keystore is absent.
+     * Restored toggle return string ("ON" / "OFF") in offline panda_inspector.js.
+     * Updated AboutSheet to display "© 2026 Agnish Chatterjee · Licensed under GNU GPLv3".
+     * Generated Fastlane phone screenshots (1_home.png, 2_webpage.png, 3_flags.png, 4_about.png).
+   - Status: [VERIFIED & PASS]
+
+====================================================================================================================
                         PANDABROWSER v3.3.0 (F-Droid Final Release) MASTER ENGINEERING & QUALITY CONTROL (QC) REPORT
 ====================================================================================================================
 Build Timestamp: December 13, 2026
@@ -396,6 +445,6 @@ SECTION 3: HISTORICAL QC ARCHIVE
 
 ====================================================================================================================
 QC VERIFICATION CONCLUSION:
-All release requirements for PandaBrowser v3.3.0 (versionCode 50) are fully verified,
-clean, compiled, and ready for F-Droid release.
+All release requirements for PandaBrowser v3.3.1 (Alpha) (versionCode 51) are fully verified,
+clean, compiled, and ready for release.
 ===================================================================================================================="

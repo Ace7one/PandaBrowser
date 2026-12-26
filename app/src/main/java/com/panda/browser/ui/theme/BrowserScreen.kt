@@ -337,7 +337,13 @@ fun BrowserScreen(
                 ""
             }
             if (assetJs.isNotBlank()) {
-                webView.evaluateJavascript(assetJs, null)
+                webView.evaluateJavascript(assetJs) { result ->
+                    val res = result?.removeSurrounding("\"")
+                    val isNowActive = res == "ON"
+                    activeTab?.let { tab ->
+                        tabInspectorMap[tab.id] = isNowActive
+                    }
+                }
             }
         }
     }
@@ -2703,9 +2709,18 @@ fun BrowserScreen(
                             snackbarHostState.showSnackbar("Opened New Private Tab")
                         }
                     },
-                    onHistory = { isHistoryOpen = true },
-                    onDownloads = { isDownloadsOpen = true },
-                    onBookmarks = { isBookmarksOpen = true },
+                    onHistory = {
+                        isSettingsOpen = false
+                        coroutineScope.launch { delay(150); isHistoryOpen = true }
+                    },
+                    onDownloads = {
+                        isSettingsOpen = false
+                        coroutineScope.launch { delay(150); isDownloadsOpen = true }
+                    },
+                    onBookmarks = {
+                        isSettingsOpen = false
+                        coroutineScope.launch { delay(150); isBookmarksOpen = true }
+                    },
                     onFindOnPage = {
                         isFindOnPageOpen = true
                         findQuery = ""
@@ -2809,20 +2824,20 @@ fun BrowserScreen(
                         isQuickToolsOpen = false
                     },
                     onHistory = {
-                        isHistoryOpen = true
                         isQuickToolsOpen = false
+                        coroutineScope.launch { delay(150); isHistoryOpen = true }
                     },
                     onRecentlyClosedTabs = {
-                        isRecentlyClosedTabsOpen = true
                         isQuickToolsOpen = false
+                        coroutineScope.launch { delay(150); isRecentlyClosedTabsOpen = true }
                     },
                     onDownloads = {
-                        isDownloadsOpen = true
                         isQuickToolsOpen = false
+                        coroutineScope.launch { delay(150); isDownloadsOpen = true }
                     },
                     onBookmarks = {
-                        isBookmarksOpen = true
                         isQuickToolsOpen = false
+                        coroutineScope.launch { delay(150); isBookmarksOpen = true }
                     },
                     onFindOnPage = {
                         isFindOnPageOpen = true

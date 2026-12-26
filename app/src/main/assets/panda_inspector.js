@@ -184,8 +184,10 @@
     window.__pandaInspectorToggle = function () {
         if (root.style.display === 'none') {
             root.style.display = 'flex';
+            return "ON";
         } else {
             root.style.display = 'none';
+            return "OFF";
         }
     };
 

@@ -14,8 +14,8 @@ if (versionPropsFile.exists()) {
 } else {
     versionProps["VERSION_MAJOR"] = "3"
     versionProps["VERSION_MINOR"] = "3"
-    versionProps["VERSION_PATCH"] = "0"
-    versionProps["VERSION_CODE"] = "50"
+    versionProps["VERSION_PATCH"] = "1"
+    versionProps["VERSION_CODE"] = "51"
     OutputStreamWriter(FileOutputStream(versionPropsFile), StandardCharsets.UTF_8).use {
         versionProps.store(it, null)
     }
@@ -23,9 +23,9 @@ if (versionPropsFile.exists()) {
 
 val vMajor = versionProps.getProperty("VERSION_MAJOR")?.toInt() ?: 3
 val vMinor = versionProps.getProperty("VERSION_MINOR")?.toInt() ?: 3
-val vPatch = versionProps.getProperty("VERSION_PATCH")?.toInt() ?: 0
-val vCode = versionProps.getProperty("VERSION_CODE")?.toInt() ?: 50
-val vName = "$vMajor.$vMinor.$vPatch"
+val vPatch = versionProps.getProperty("VERSION_PATCH")?.toInt() ?: 1
+val vCode = versionProps.getProperty("VERSION_CODE")?.toInt() ?: 51
+val vName = "$vMajor.$vMinor.$vPatch (Alpha)"
 
 plugins {
     alias(libs.plugins.android.application)
@@ -42,8 +42,8 @@ android {
         applicationId = "com.panda.browser"
         minSdk = 31
         targetSdk = 37
-        versionCode = 50
-        versionName = "3.3.0"
+        versionCode = vCode
+        versionName = vName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -68,7 +68,12 @@ android {
     buildTypes {
         release {
             val releaseKeystore = rootProject.file("release.keystore")
-            signingConfig = if (releaseKeystore.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            val isLocalDebugSign = project.hasProperty("localDebugSign")
+            signingConfig = when {
+                releaseKeystore.exists() -> signingConfigs.getByName("release")
+                isLocalDebugSign -> signingConfigs.getByName("debug")
+                else -> null
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
@@ -117,27 +122,31 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
 }
 
-val versionFile = layout.projectDirectory.file("../version.properties")
 val autoIncrementVersion = tasks.register("autoIncrementVersion") {
-    val propFile = versionFile.asFile
+    val propFile = rootProject.file("version.properties")
+    val isNoBump = project.hasProperty("noBump")
     inputs.file(propFile)
     outputs.file(propFile)
     doLast {
-        if (project.hasProperty("autoBump") && propFile.exists()) {
+        if (!isNoBump && propFile.exists()) {
             val props = Properties()
             val cleanContent = propFile.readText(StandardCharsets.UTF_8).replace("\u0000", "")
             props.load(cleanContent.reader())
             
             val currentPatch = props.getProperty("VERSION_PATCH")?.toInt() ?: 0
-            val currentCode = props.getProperty("VERSION_CODE")?.toInt() ?: 50
+            val currentCode = props.getProperty("VERSION_CODE")?.toInt() ?: 51
             
             props.setProperty("VERSION_PATCH", (currentPatch + 1).toString())
             props.setProperty("VERSION_CODE", (currentCode + 1).toString())
             
             OutputStreamWriter(FileOutputStream(propFile), StandardCharsets.UTF_8).use {
-                props.store(it, "Auto-incremented by Gradle build")
+                props.store(it, "Auto-incremented by Gradle release build")
             }
-            println("Auto-incremented version to ${props.getProperty("VERSION_MAJOR")}.${props.getProperty("VERSION_MINOR")}.${props.getProperty("VERSION_PATCH")} with versionCode ${props.getProperty("VERSION_CODE")}")
+            println("Auto-incremented next version to ${props.getProperty("VERSION_MAJOR")}.${props.getProperty("VERSION_MINOR")}.${props.getProperty("VERSION_PATCH")} (Alpha) with versionCode ${props.getProperty("VERSION_CODE")}")
         }
     }
+}
+
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    finalizedBy(autoIncrementVersion)
 }
